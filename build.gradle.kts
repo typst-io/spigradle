@@ -31,8 +31,8 @@ allprojects {
     }
 }
 
-val ossrhUsername = providers.gradleProperty("ossrh.username")
-val ossrhPassword = providers.gradleProperty("ossrh.password")
+val ossrhUsername = providers.gradleProperty("ossrhUsername")
+val ossrhPassword = providers.gradleProperty("ossrhPassword")
 
 project.tasks.register("publishCentralPortal") {
     group = "publishing"
@@ -47,7 +47,11 @@ project.tasks.register("publishCentralPortal") {
         val authValue = "Bearer $credential"
         con.requestMethod = "POST"
         con.setRequestProperty("Authorization", authValue)
-        println(con.responseCode)
-        assert(con.responseCode == 200)
+        val responseCode = con.responseCode
+        println(responseCode)
+        if (responseCode != 200) {
+            val body = con.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            throw GradleException("Failed to upload to Central Portal: HTTP $responseCode $body")
+        }
     }
 }
