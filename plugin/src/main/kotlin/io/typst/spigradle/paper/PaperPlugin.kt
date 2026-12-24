@@ -93,7 +93,7 @@ class PaperPlugin : Plugin<Project> {
             }
             val softDepend = project.provider {
                 extension.serverDependencies.flatMap {
-                    if (it.load.get() != "BEFORE" || it.required.get()) {
+                    if (it.load.get() != "BEFORE" || !it.required.get()) {
                         listOf(it.name)
                     } else emptyList()
                 }.toSet()

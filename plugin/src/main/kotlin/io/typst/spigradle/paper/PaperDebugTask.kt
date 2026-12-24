@@ -51,8 +51,9 @@ internal object PaperDebugTask {
                 })
                 downloadSoftDepend.set(paperDebugExt.downloadSoftDepend)
                 outputDir.set(ctx.getDebugArtifactDir(project))
-                // for up-to-date check
-                inputs.property("javaVersion", paperDebugExt.version)
+                // the check in doFirst has to run again when either of them changes
+                inputs.property("minecraftVersion", paperDebugExt.version)
+                inputs.property("javaVersion", paperDebugExt.javaVersion.map { it.asInt() }).optional(true)
 
                 project.pluginManager.withPlugin("java") {
                     val artifacts = project.configurations.named("compileClasspath").map {
@@ -70,7 +71,7 @@ internal object PaperDebugTask {
                     val javaVersion = paperDebugExt.javaVersion.orNull?.asInt()
                     if (javaVersion != null && javaVersion < minimumJavaVersion) {
                         // https://docs.gradle.org/current/userguide/reporting_problems.html
-                        throw GradleException("Paper ${paperDebugExt.version.get()} requires at least Java ${minimumJavaVersion}! Please set the `java.toolchain.languageVersion`, or `debugSpigot.javaVersion` to JavaLanguageVersion(21), or kotlin.jvmToolchain(21) if Kotlin!")
+                        throw GradleException("Paper ${paperDebugExt.version.get()} requires at least Java ${minimumJavaVersion}! Please set the `java.toolchain.languageVersion`, or `debugSpigot.javaVersion` to JavaLanguageVersion.of(${minimumJavaVersion}), or kotlin.jvmToolchain(${minimumJavaVersion}) if Kotlin!")
                     }
                 }
             }

@@ -44,6 +44,11 @@ abstract class PaperRepositoryExtension @Inject constructor(private val project:
     fun papermc(): MavenArtifactRepository = project.repositories.maven(PaperRepositories.PAPER_MC.address)
 
     /**
+     * The repo shortcut for purpurmc, related with Purpur.
+     */
+    fun purpurmc(): MavenArtifactRepository = project.repositories.maven(PaperRepositories.PURPUR_MC.address)
+
+    /**
      * The repo shortcut for protocolLib, related with ProtocolLib.
      */
     fun protocolLib(): MavenArtifactRepository = project.repositories.maven(PaperRepositories.PROTOCOL_LIB.address)

@@ -91,11 +91,11 @@ class SpigotPlugin : Plugin<Project> {
         val SPIGOT_LIBRARIES_CLASSPATH_CONFIGURATION_NAME: String = "spigotLibrariesClasspath"
 
         internal fun getMinecraftMinimumJavaVersion(semVer: String): Int {
-            val versions = semVer.split(".")
-            val tails = versions.getOrNull(2)?.split("-")
+            // drop the pre-release suffix, e.g. 1.21.4-pre1, 26.4-rc-2
+            val versions = semVer.substringBefore("-").split(".")
             val major = versions[0].toInt()
             val minor = versions[1].toInt()
-            val fix = tails?.get(0)?.toInt() ?: 0
+            val fix = versions.getOrNull(2)?.toInt() ?: 0
             // NOTE: required consistent maintenance
             return if (major == 1) {
                 if (minor <= 16) {
