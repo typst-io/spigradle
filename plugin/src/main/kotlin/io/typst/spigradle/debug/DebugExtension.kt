@@ -43,7 +43,7 @@ import javax.inject.Inject
  *     eula.set(true)
  *     jvmDebugPort.set(5005)
  *     jvmArgs.append("-Xmx2G")       // use append() to preserve defaults
- *     programArgs.append("--world myworld")
+ *     programArgs.appendAll("--world", "myworld")
  * }
  * ```
  *
@@ -158,6 +158,7 @@ abstract class DebugExtension @Inject constructor(project: Project) {
      * Program arguments to pass to the Minecraft server.
      *
      * These arguments are passed directly to the server JAR when it starts.
+     * Each element is passed as a single argument, so an option and its value have to be separate elements.
      *
      * **Warning:** Each platform plugin sets different default values for this property.
      * Using `add()`, `addAll()`, `set()`, or `empty()` will **discard** the platform-specific defaults.
@@ -165,17 +166,17 @@ abstract class DebugExtension @Inject constructor(project: Project) {
      *
      * **Common examples:**
      * - `nogui` - Run without GUI (recommended for headless servers)
-     * - `--world world_name` - Specify world name
-     * - `--port 25566` - Custom server port
+     * - `"--world", "world_name"` - Specify world name
+     * - `"--port", "25566"` - Custom server port
      *
      * **Example:**
      * ```groovy
      * // Recommended (Gradle 8.7+): preserves platform defaults
-     * programArgs.append("--world myworld")
+     * programArgs.appendAll("--world", "myworld")
      *
      * // Caution: these discard platform defaults!
-     * programArgs.add("--world myworld")  // convention lost
-     * programArgs.set(["nogui"])          // convention lost
+     * programArgs.addAll("--world", "myworld")  // convention lost
+     * programArgs.set(["nogui"])                // convention lost
      * ```
      *
      * @see <a href="https://docs.gradle.org/8.7/release-notes.html">Gradle 8.7 Release Notes</a>

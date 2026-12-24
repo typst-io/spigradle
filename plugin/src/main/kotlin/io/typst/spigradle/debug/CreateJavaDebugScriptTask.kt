@@ -138,6 +138,8 @@ abstract class CreateJavaDebugScriptTask : DefaultTask() {
         batFile.writeText(
             listOf(
                 "@echo off",
+                // the script is written in UTF-8, but cmd reads it with the code page of the console
+                "chcp 65001 >nul",
                 command.joinToString(" ") { batchQuote(it) },
                 "pause",
             ).joinToString("\r\n", postfix = "\r\n")
