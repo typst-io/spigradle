@@ -82,7 +82,7 @@ my-plugin/
 
 Define all modules in your project.
 
-> Gradle supports importing multiple version catalogs from `settings.gradle(.kts)` via `dependencyResolutionManagement { versionCatalogs { ... } }`. See Gradle’s “Version Catalogs” docs for details. citeturn0search0
+> Gradle supports importing multiple version catalogs from `settings.gradle(.kts)` via `dependencyResolutionManagement { versionCatalogs { ... } }`. See Gradle’s “Version Catalogs” docs for details.
 
 **Groovy DSL:**
 ```groovy
@@ -126,7 +126,7 @@ dependencyResolutionManagement {
     }
     versionCatalogs {
         // For Spigot modules
-        create("papers") {
+        create("spigots") {
             from("io.typst:spigot-catalog:$SPIGOT_CATALOG_VERSION")
         }
         // For BungeeCord modules
@@ -278,7 +278,7 @@ java {
 
 </details>
 
-> Gradle’s Java toolchain configuration is done via the `java { toolchain { languageVersion = JavaLanguageVersion.of(...) } }` block. citeturn0search1
+> Gradle’s Java toolchain configuration is done via the `java { toolchain { languageVersion = JavaLanguageVersion.of(...) } }` block.
 
 #### Spigot module (spigot/build.gradle)
 
@@ -292,11 +292,10 @@ plugins {
     id 'java'
 
     // Spigradle plugin (via version catalog)
-    alias(papers.plugins.spigot)
+    alias(spigots.plugins.spigot)
 
     // Optional (commons catalog only)
     // alias(commons.plugins.ideaExt)
-    // alias(commons.plugins.lombok)
 }
 
 repositories {
@@ -313,7 +312,7 @@ dependencies {
     implementation project(':common')
 
     // Paper API (from catalog)
-    compileOnly papers.paper
+    compileOnly spigots.paper.api
 }
 
 spigot {
@@ -350,11 +349,10 @@ plugins {
     id("java")
 
     // Spigradle plugin (via version catalog)
-    alias(papers.plugins.spigot)
+    alias(spigots.plugins.spigot)
 
     // Optional (commons catalog only)
     // alias(commons.plugins.ideaExt)
-    // alias(commons.plugins.lombok)
 }
 
 repositories {
@@ -371,12 +369,12 @@ dependencies {
     implementation(project(":common"))
 
     // Paper API (from catalog)
-    compileOnly(papers.paper.api)
+    compileOnly(spigots.paper.api)
 }
 
 spigot {
     apiVersion = "1.21"
-    depends = listOf("Vault")
+    depend = listOf("Vault")
 
     commands {
         register("mycommand") {
@@ -415,7 +413,6 @@ plugins {
     alias(bungees.plugins.bungee)
 
     // Optional (commons catalog only)
-    // alias(commons.plugins.lombok)
 }
 
 repositories {
@@ -433,12 +430,12 @@ dependencies {
     implementation project(':common')
 
     // BungeeCord API (from catalog)
-    compileOnly bungees.bungeecord
+    compileOnly bungees.bungeecord.api
 }
 
 bungee {
     author = 'YourName'
-    depends = ['SomePlugin']
+    depend = ['SomePlugin']
 }
 
 // Shadow common module into final JAR
@@ -467,7 +464,6 @@ plugins {
     alias(bungees.plugins.bungee)
 
     // Optional (commons catalog only)
-    // alias(commons.plugins.lombok)
 }
 
 repositories {
@@ -485,12 +481,12 @@ dependencies {
     implementation(project(":common"))
 
     // BungeeCord API (from catalog)
-    compileOnly(bungees.bungeecord)
+    compileOnly(bungees.bungeecord.api)
 }
 
 bungee {
     author = "YourName"
-    depends = listOf("SomePlugin")
+    depend = listOf("SomePlugin")
 }
 
 // Shadow common module into final JAR
@@ -577,7 +573,7 @@ For plugins that expose a public API for other developers:
 plugins {
     id 'java'
     // Optionally apply platform plugin via catalog if your API needs it.
-    // alias(papers.plugins.spigot)
+    // alias(spigots.plugins.spigot)
 }
 
 repositories {
@@ -587,7 +583,7 @@ repositories {
 
 dependencies {
     // API typically doesn't depend on implementation
-    compileOnly papers.paper  // Only if needed
+    compileOnly spigots.paper.api  // Only if needed
 }
 
 // tasks.detectSpigotEntrypoints.enabled = false
@@ -604,7 +600,7 @@ java {
 plugins {
     id("java")
     // Optionally apply platform plugin via catalog if your API needs it.
-    // alias(papers.plugins.base)
+    // alias(spigots.plugins.spigotBase)
 }
 
 repositories {
@@ -614,7 +610,7 @@ repositories {
 
 dependencies {
     // API typically doesn't depend on implementation
-    compileOnly(papers.paper.api)  // Only if needed
+    compileOnly(spigots.paper.api)  // Only if needed
 }
 
 // tasks.detectSpigotEntrypoints.enabled = false
@@ -747,19 +743,19 @@ my-plugin/
 ```kotlin
 rootProject.name = "build-logic"
 
-versionCatalogs {
-    // For Spigot modules
-    create('spigots') {
-        from("io.typst:spigot-catalog:$SPIGOT_CATALOG_VERSION")
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
     }
-    // For BungeeCord modules
-    create('bungees') {
-        from("io.typst:bungee-catalog:$BUNGEE_CATALOG_VERSION")
-    }
-    // For common plugins/dependencies (idea-ext, lombok, etc.)
-    // NOTE: commons catalog = idea-ext, lombok (bStats is NOT here)
-    create('commons') {
-        from("io.typst:common-catalog:$COMMON_CATALOG_VERSION")
+    versionCatalogs {
+        // For Spigot modules
+        create("spigots") {
+            from("io.typst:spigot-catalog:$SPIGOT_CATALOG_VERSION")
+        }
+        // For BungeeCord modules
+        create("bungees") {
+            from("io.typst:bungee-catalog:$BUNGEE_CATALOG_VERSION")
+        }
     }
 }
 ```
@@ -777,12 +773,14 @@ repositories {
 
 dependencies {
     // Add Spigradle plugin(s) to convention plugin classpath if needed
-    implementation(papers.spigradleSpigot)
-    implementation(papers.spigradleBungee)
+    implementation(spigots.gradle.spigot.plugin)
+    implementation(bungees.gradle.bungee.plugin)
 }
 ```
 
 **Step 3: Create convention plugins:**
+
+> Version catalog accessors are not available in precompiled script plugins, so use plugin IDs and dependency coordinates here.
 
 **build-logic/src/main/kotlin/common-conventions.gradle.kts:**
 ```kotlin
@@ -805,7 +803,7 @@ java {
 ```kotlin
 plugins {
     id("common-conventions")
-    alias(papers.plugins.spigot)
+    id("io.typst.spigradle.spigot")
 }
 
 repositories {
@@ -813,7 +811,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly(papers.paper.api)
+    compileOnly("io.papermc.paper:paper-api:1.21.10-R0.1-SNAPSHOT")
 }
 
 spigot {
@@ -825,7 +823,7 @@ spigot {
 ```kotlin
 plugins {
     id("common-conventions")
-    alias(bungees.plugins.bungee)
+    id("io.typst.spigradle.bungee")
 }
 
 repositories {
@@ -836,7 +834,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly(bungees.bungeecord)
+    compileOnly("net.md-5:bungeecord-api:1.21-R0.4")
 }
 ```
 
@@ -875,7 +873,7 @@ dependencies {
 }
 
 spigot {
-    depends = listOf("Vault")
+    depend = listOf("Vault")
 
     commands {
         register("mycommand") {
@@ -902,7 +900,7 @@ dependencies {
 
 bungee {
     author = "YourName"
-    depends = listOf("SomePlugin")
+    depend = listOf("SomePlugin")
 }
 
 tasks.jar {
@@ -958,14 +956,14 @@ Each platform module should declare its own dependencies:
 // spigot/build.gradle
 dependencies {
     implementation project(':common')
-    compileOnly papers.paper
+    compileOnly spigots.paper.api
     implementation 'com.google.code.gson:gson:2.10.1'
 }
 
 // bungee/build.gradle
 dependencies {
     implementation project(':common')
-    compileOnly bungees.bungeecord
+    compileOnly bungees.bungeecord.api
     implementation 'com.google.code.gson:gson:2.10.1'
 }
 ```
@@ -975,14 +973,14 @@ dependencies {
 // spigot/build.gradle.kts
 dependencies {
     implementation(project(":common"))
-    compileOnly(papers.paper.api)
+    compileOnly(spigots.paper.api)
     implementation("com.google.code.gson:gson:2.10.1")
 }
 
 // bungee/build.gradle.kts
 dependencies {
     implementation(project(":common"))
-    compileOnly(bungees.bungeecord)
+    compileOnly(bungees.bungeecord.api)
     implementation("com.google.code.gson:gson:2.10.1")
 }
 ```
@@ -1012,7 +1010,7 @@ For Bukkit plugin, use the `libraries` option in plugin.yml instead of shadowJar
 // spigot/build.gradle
 plugins {
     id 'java'
-    alias(papers.plugins.spigot)
+    alias(spigots.plugins.spigot)
 }
 
 // ...
@@ -1030,7 +1028,7 @@ dependencies {
 // spigot/build.gradle.kts
 plugins {
     id("java")
-    alias(papers.plugins.spigot)
+    alias(spigots.plugins.spigot)
 }
 
 // ...

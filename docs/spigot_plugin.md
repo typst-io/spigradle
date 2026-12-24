@@ -116,7 +116,7 @@ dependencyResolutionManagement {
 ```groovy
 plugins {
     id 'java'
-    alias papers.plugins.spigot
+    alias spigots.plugins.spigot
     alias commons.plugins.ideaExt // optional
 }
 
@@ -128,7 +128,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly papers.paper.api
+    compileOnly spigots.paper.api
 }
 ```
 
@@ -175,7 +175,8 @@ extend [JavaPlugin](https://hub.spigotmc.org/javadocs/bukkit/org/bukkit/plugin/j
 - Scans compiled bytecode (not source code) for faster and more reliable detection
 - Finds non-abstract, public classes extending `org.bukkit.plugin.java.JavaPlugin`
 - Supports complex inheritance hierarchies
-- Incremental: only scans changed files for faster builds
+- Skipped while the class files are unchanged
+- Detects nothing and logs a warning if there are multiple candidates; set `main` manually in that case
 - Automatically sets the `main` property in `plugin.yml`
 
 **Manual override:**
@@ -187,7 +188,7 @@ spigot {
 }
 ```
 
-For more details, see the [Main Class Detection](../README.md#main-class-detection) section.
+For more details, see the [Main Class Detection](concepts.md#main-class-detection) section.
 
 ## Configuration
 
@@ -309,7 +310,7 @@ debugSpigot {
     downloadSoftDepend = true
     // Use append() (Gradle 8.7+) to preserve defaults:
     jvmArgs.append("-Xmx4G")
-    programArgs.append("--world myworld")
+    programArgs.appendAll("--world", "myworld") // an option and its value are separate elements
 }
 ```
 
@@ -321,7 +322,7 @@ debugSpigot {
     downloadSoftDepend = true
     // Use append() (Gradle 8.7+) to preserve defaults:
     jvmArgs.append("-Xmx4G")
-    programArgs.append("--world myworld")
+    programArgs.appendAll("--world", "myworld") // an option and its value are separate elements
 }
 ```
 
