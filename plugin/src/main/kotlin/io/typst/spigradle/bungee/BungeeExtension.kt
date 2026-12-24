@@ -30,7 +30,7 @@ import javax.inject.Inject
  * ```groovy
  * bungee {
  *   author = 'Me'
- *   depends = ['ProtocolLib', 'Vault']
+ *   depend = ['ProtocolLib', 'Vault']
  * }
  * ```
  *
@@ -38,7 +38,7 @@ import javax.inject.Inject
  * ```kotlin
  * bungee {
  *   author = "Me"
- *   depends = listOf("ProtocolLib", "Vault")
+ *   depend = listOf("ProtocolLib", "Vault")
  * }
  * ```
  *
@@ -64,8 +64,9 @@ abstract class BungeeExtension @Inject constructor(project: Project) {
             "version" to version.orNull,
             "description" to description.orNull,
             "author" to author.orNull,
-            "depend" to depend.orNull?.ifEmpty { null },
-            "softdepend" to softDepend.orNull?.ifEmpty { null }
+            // BungeeCord names these differently from Bukkit and silently ignores unknown keys
+            "depends" to depend.orNull?.ifEmpty { null },
+            "softDepends" to softDepend.orNull?.ifEmpty { null }
         ).flatMap { (k, v) ->
             if (v != null) {
                 listOf(k to v)

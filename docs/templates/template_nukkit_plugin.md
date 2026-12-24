@@ -144,7 +144,8 @@ The plugin automatically detects your main plugin class using bytecode analysis 
 - Scans compiled bytecode (not source code) for faster and more reliable detection
 - Finds non-abstract, public classes extending `cn.nukkit.plugin.PluginBase`
 - Supports complex inheritance hierarchies
-- Incremental: only scans changed files for faster builds
+- Skipped while the class files are unchanged
+- Detects nothing and logs a warning if there are multiple candidates; set `main` manually in that case
 - Automatically sets the `main` property in `plugin.yml`
 
 **Manual override:**
@@ -155,7 +156,7 @@ nukkit {
 }
 ```
 
-For more details, see the [Main Class Detection](../README.md#main-class-detection) section.
+For more details, see the [Main Class Detection](concepts.md#main-class-detection) section.
 
 ## Configuration
 
@@ -176,21 +177,21 @@ nukkit {
     load = 'STARTUP'
     commands {
         give {
-            aliases 'giv', 'i'
-            description 'Give command.'
-            permission 'test.foo'
-            permissionMessage 'You do not have the permission!'
-            usage '/<command> [item] [amount]'
+            aliases = ['giv', 'i']
+            description = 'Give command.'
+            permission = 'test.foo'
+            permissionMessage = 'You do not have the permission!'
+            usage = '/<command> [item] [amount]'
         }
     }
     permissions {
         'test.foo' {
-            description 'Allows foo command'
-            defaults 'true'
+            description = 'Allows foo command'
+            defaults = 'true'
         }
         'test.*' {
-            description 'Wildcard permission'
-            defaults 'op'
+            description = 'Wildcard permission'
+            defaults = 'op'
             children = ['test.foo': true]
         }
     }

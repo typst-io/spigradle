@@ -119,14 +119,14 @@ dependencies {
 **Groovy DSL**
 ```groovy
 plugins {
-    id 'io.typst.spigradle.nukkit' version '4.1.2'
+    id 'io.typst.spigradle.nukkit' version '4.1.3'
 }
 ```
 
 **Kotlin DSL**
 ```kotlin
 plugins {
-    id("io.typst.spigradle.nukkit") version "4.1.2"
+    id("io.typst.spigradle.nukkit") version "4.1.3"
 }
 ```
 
@@ -146,7 +146,8 @@ The plugin automatically detects your main plugin class using bytecode analysis 
 - Scans compiled bytecode (not source code) for faster and more reliable detection
 - Finds non-abstract, public classes extending `cn.nukkit.plugin.PluginBase`
 - Supports complex inheritance hierarchies
-- Incremental: only scans changed files for faster builds
+- Skipped while the class files are unchanged
+- Detects nothing and logs a warning if there are multiple candidates; set `main` manually in that case
 - Automatically sets the `main` property in `plugin.yml`
 
 **Manual override:**
@@ -157,11 +158,11 @@ nukkit {
 }
 ```
 
-For more details, see the [Main Class Detection](../README.md#main-class-detection) section.
+For more details, see the [Main Class Detection](concepts.md#main-class-detection) section.
 
 ## Configuration
 
-### nukkit - [NukkitExtension](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle.nukkit/-nukkit-extension/index.html)
+### nukkit - [NukkitExtension](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle.nukkit/-nukkit-extension/index.html)
 
 The description of your plugin for a 'plugin.yml'.
 
@@ -178,21 +179,21 @@ nukkit {
     load = 'STARTUP'
     commands {
         give {
-            aliases 'giv', 'i'
-            description 'Give command.'
-            permission 'test.foo'
-            permissionMessage 'You do not have the permission!'
-            usage '/<command> [item] [amount]'
+            aliases = ['giv', 'i']
+            description = 'Give command.'
+            permission = 'test.foo'
+            permissionMessage = 'You do not have the permission!'
+            usage = '/<command> [item] [amount]'
         }
     }
     permissions {
         'test.foo' {
-            description 'Allows foo command'
-            defaults 'true'
+            description = 'Allows foo command'
+            defaults = 'true'
         }
         'test.*' {
-            description 'Wildcard permission'
-            defaults 'op'
+            description = 'Wildcard permission'
+            defaults = 'op'
             children = ['test.foo': true]
         }
     }
@@ -250,11 +251,11 @@ All tasks support [UP-TO-DATE check](https://docs.gradle.org/current/userguide/m
 
 **Note:** Debug tasks (server download and run) are currently **Spigot-only**. For NukkitX, you'll need to set up your own development server.
 
-### detectNukkitEntrypoints - [SubclassDetection](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle/-subclass-detection/index.html)
+### detectNukkitEntrypoints - [SubclassDetection](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle/-subclass-detection/index.html)
 
 Finds the main class that extends [cn.nukkit.plugin.PluginBase](https://ci.nukkitx.com/job/NukkitX/job/Nukkit/job/master/javadoc/index.html?overview-summary.html).
 
-### generateNukkitPluginDescription - [YamlGenerate](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle/-yaml-generate/index.html)
+### generateNukkitPluginDescription - [YamlGenerate](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle/-yaml-generate/index.html)
 
 *Depends on: `detectNukkitEntrypoints`*
 

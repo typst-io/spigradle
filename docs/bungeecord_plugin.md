@@ -119,14 +119,14 @@ dependencies {
 **Groovy DSL**
 ```groovy
 plugins {
-    id 'io.typst.spigradle.bungee' version '4.1.2'
+    id 'io.typst.spigradle.bungee' version '4.1.3'
 }
 ```
 
 **Kotlin DSL**
 ```kotlin
 plugins {
-    id("io.typst.spigradle.bungee") version "4.1.2"
+    id("io.typst.spigradle.bungee") version "4.1.3"
 }
 ```
 
@@ -146,7 +146,8 @@ The plugin automatically detects your main plugin class using bytecode analysis 
 - Scans compiled bytecode (not source code) for faster and more reliable detection
 - Finds non-abstract, public classes extending `net.md_5.bungee.api.plugin.Plugin`
 - Supports complex inheritance hierarchies
-- Incremental: only scans changed files for faster builds
+- Skipped while the class files are unchanged
+- Detects nothing and logs a warning if there are multiple candidates; set `main` manually in that case
 - Automatically sets the `main` property in `bungee.yml`
 
 **Manual override:**
@@ -157,11 +158,11 @@ bungee {
 }
 ```
 
-For more details, see the [Main Class Detection](../README.md#main-class-detection) section.
+For more details, see the [Main Class Detection](concepts.md#main-class-detection) section.
 
 ## Configuration
 
-### bungee - [BungeeExtension](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle.bungee/-bungee-extension/index.html)
+### bungee - [BungeeExtension](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle.bungee/-bungee-extension/index.html)
 
 The description of your plugin for a 'bungee.yml'.
 
@@ -172,10 +173,10 @@ About the `bungee.yml`, See [Here](https://www.spigotmc.org/wiki/create-your-fir
 
 ```groovy
 bungee {
-    description 'A Bungeecord plugin.'
-    author 'Me'
-    depend 'foo', 'bar'
-    softDepend 'soft'
+    description = 'A Bungeecord plugin.'
+    author = 'Me'
+    depend = ['foo', 'bar']
+    softDepend = ['soft']
 }
 ```
 
@@ -244,11 +245,11 @@ All tasks support [UP-TO-DATE checks](https://docs.gradle.org/current/userguide/
 
 **Note:** Debug tasks (server download and run) are currently **Spigot-only**. For BungeeCord, you'll need to set up your own development server.
 
-### detectBungeeEntrypoints - [SubclassDetection](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle/-subclass-detection/index.html)
+### detectBungeeEntrypoints - [SubclassDetection](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle/-subclass-detection/index.html)
 
 Finds the main class that extends [net.md_5.bungee.api.plugin.Plugin](https://ci.md-5.net/job/BungeeCord/ws/api/target/apidocs/net/md_5/bungee/api/plugin/Plugin.html).
 
-### generateBungeePluginDescription - [YamlGenerate](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle/-yaml-generate/index.html)
+### generateBungeePluginDescription - [YamlGenerate](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle/-yaml-generate/index.html)
 
 *Depends on: `detectBungeeEntrypoints`*
 

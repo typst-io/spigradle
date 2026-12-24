@@ -3,7 +3,7 @@
 # Spigot plugin
 
 kdoc(
-javadoc): [SpigotPlugin.kt](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle.spigot/-spigot-plugin/index.html)
+javadoc): [SpigotPlugin.kt](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle.spigot/-spigot-plugin/index.html)
 
 The [Spigot](https://www.spigotmc.org/wiki/about-spigot/) plugin provides the following features:
 
@@ -116,7 +116,7 @@ dependencyResolutionManagement {
 ```groovy
 plugins {
     id 'java'
-    alias papers.plugins.spigot
+    alias spigots.plugins.spigot
     alias commons.plugins.ideaExt // optional
 }
 
@@ -128,7 +128,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly papers.paper.api
+    compileOnly spigots.paper.api
 }
 ```
 
@@ -139,7 +139,7 @@ dependencies {
 **Groovy DSL**
 ```groovy
 plugins {
-    id 'io.typst.spigradle.spigot' version '4.1.2'
+    id 'io.typst.spigradle.spigot' version '4.1.3'
     id 'org.jetbrains.gradle.plugin.idea-ext' version '1.3' // optional
 }
 ```
@@ -147,7 +147,7 @@ plugins {
 **Kotlin DSL**
 ```kotlin
 plugins {
-    id("io.typst.spigradle.spigot") version "4.1.2"
+    id("io.typst.spigradle.spigot") version "4.1.3"
     id("org.jetbrains.gradle.plugin.idea-ext") version "1.3" // optional
 }
 ```
@@ -175,7 +175,8 @@ extend [JavaPlugin](https://hub.spigotmc.org/javadocs/bukkit/org/bukkit/plugin/j
 - Scans compiled bytecode (not source code) for faster and more reliable detection
 - Finds non-abstract, public classes extending `org.bukkit.plugin.java.JavaPlugin`
 - Supports complex inheritance hierarchies
-- Incremental: only scans changed files for faster builds
+- Skipped while the class files are unchanged
+- Detects nothing and logs a warning if there are multiple candidates; set `main` manually in that case
 - Automatically sets the `main` property in `plugin.yml`
 
 **Manual override:**
@@ -187,11 +188,11 @@ spigot {
 }
 ```
 
-For more details, see the [Main Class Detection](../README.md#main-class-detection) section.
+For more details, see the [Main Class Detection](concepts.md#main-class-detection) section.
 
 ## Configuration
 
-### spigot extension - [SpigotExtension](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle.spigot/-spigot-extension/index.html)
+### spigot extension - [SpigotExtension](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle.spigot/-spigot-extension/index.html)
 
 The description of your plugin for a `plugin.yml`.
 
@@ -279,12 +280,12 @@ configure<SpigotExtension> {
 
 </details>
 
-### debugSpigot extension - [DebugExtension](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle.debug/-debug-extension/index.html)
+### debugSpigot extension - [DebugExtension](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle.debug/-debug-extension/index.html)
 
 > **Note:** `debugSpigot` is a configuration extension, NOT a task. The actual task is named `debugProjectName` (
 > e.g., `debugMyPlugin`).
 
-To see the platform defaults, see the dokka(javadoc) of [SpigotBasePlugin](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle.spigot/-spigot-base-plugin/index.html)
+To see the platform defaults, see the dokka(javadoc) of [SpigotBasePlugin](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle.spigot/-spigot-base-plugin/index.html)
 
 **Available properties:**
 
@@ -309,7 +310,7 @@ debugSpigot {
     downloadSoftDepend = true
     // Use append() (Gradle 8.7+) to preserve defaults:
     jvmArgs.append("-Xmx4G")
-    programArgs.append("--world myworld")
+    programArgs.appendAll("--world", "myworld") // an option and its value are separate elements
 }
 ```
 
@@ -321,7 +322,7 @@ debugSpigot {
     downloadSoftDepend = true
     // Use append() (Gradle 8.7+) to preserve defaults:
     jvmArgs.append("-Xmx4G")
-    programArgs.append("--world myworld")
+    programArgs.appendAll("--world", "myworld") // an option and its value are separate elements
 }
 ```
 
@@ -349,12 +350,12 @@ dependencies {
 All tasks
 supports [UP-TO-DATE check](https://docs.gradle.org/current/userguide/more_about_tasks.html#sec:up_to_date_checks).
 
-### detectSpigotEntrypoints - [SubclassDetection](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle/-subclass-detection/index.html)
+### detectSpigotEntrypoints - [SubclassDetection](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle/-subclass-detection/index.html)
 
 Finds the main class
 extends [org.bukkit.plugin.java.JavaPlugin](https://hub.spigotmc.org/javadocs/bukkit/org/bukkit/plugin/java/JavaPlugin.html).
 
-### generateSpigotPluginDescription - [YamlGenerate](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle/-yaml-generate/index.html)
+### generateSpigotPluginDescription - [YamlGenerate](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle/-yaml-generate/index.html)
 
 *Depends on: `detectSpigotEntrypoints`*
 

@@ -46,5 +46,7 @@ class MinecraftJavaVersionTest {
     fun preReleaseVersions() {
         assertEquals(21, getMinecraftMinimumJavaVersion("1.21.4-pre1"))
         assertEquals(21, getMinecraftMinimumJavaVersion("1.21.5-rc1"))
+        assertEquals(8, getMinecraftMinimumJavaVersion("1.13-pre7"))
+        assertEquals(25, getMinecraftMinimumJavaVersion("26.4-rc-2"))
     }
 }

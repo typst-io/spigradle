@@ -26,7 +26,7 @@ The detection process follows these steps:
 4. **Main Class Resolution**: Traverses the inheritance graph to find a valid main class:
 - Must be a **non-abstract, public** class
 - Must directly or indirectly extend/implement the platform-specific base class
-- Prefers direct subclasses over deeper inheritance levels
+- If there are multiple candidates, nothing is detected and a warning lists them; set `main` manually in that case
 
 5. **Result Integration**: The detected class name is automatically set as the `main` property in:
 - `plugin.yml` for Spigot/Nukkit
@@ -43,7 +43,7 @@ The detection process follows these steps:
 ### Key features
 
 - **Automatic**: No manual configuration required in most cases
-- **Incremental**: Only scans changed `.class` files for faster builds
+- **Up-to-date checks**: Skipped while the `.class` files are unchanged
 - **Gradle-native**: Fully integrated with Gradle's incremental compilation
 - **Smart**: Understands complex inheritance hierarchies
 
@@ -69,7 +69,7 @@ spigot {
 
 For a contributor, internal usage:
 
-- **Implementation**: [`SubclassDetection`](https://docs.typst.io/spigradle/4.1.2/spigradle/io.typst.spigradle/-subclass-detection/index.html) task
+- **Implementation**: [`SubclassDetection`](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle/-subclass-detection/index.html) task
 - **Detection framework**: `io.typst.spigradle.detection` package
   - `ClassDefinition` - Represents class metadata
   - `DetectionContext` - Manages detection state and class graph

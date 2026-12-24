@@ -65,7 +65,7 @@ repositories {
 dependencies {
     compileOnly(spigots.paper.api)
     compileOnly(spigots.protocolLib)
-    compileOnly(spigots.vault) {
+    compileOnly(spigots.vault.api) {
         isTransitive = false
     }
 }

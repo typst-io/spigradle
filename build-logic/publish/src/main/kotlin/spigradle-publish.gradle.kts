@@ -9,10 +9,12 @@ val spigradleVcsUrl = "https://github.com/typst-io/spigradle.git"
 val spigradleDocsJar by tasks.registering(Jar::class) {
     group = "spigradle build"
     archiveClassifier.set("docs")
-    from("$projectDir/docs") {
+    // the docs are in the root project, not in the project applying this plugin
+    val rootDirectory = isolated.rootProject.projectDirectory
+    from(rootDirectory.dir("docs")) {
         include("*.md")
     }
-    from("$projectDir/CHANGELOG.md")
+    from(rootDirectory.file("CHANGELOG.md"))
 }
 
 publishing {
