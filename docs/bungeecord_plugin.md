@@ -146,7 +146,8 @@ The plugin automatically detects your main plugin class using bytecode analysis 
 - Scans compiled bytecode (not source code) for faster and more reliable detection
 - Finds non-abstract, public classes extending `net.md_5.bungee.api.plugin.Plugin`
 - Supports complex inheritance hierarchies
-- Incremental: only scans changed files for faster builds
+- Skipped while the class files are unchanged
+- Detects nothing and logs a warning if there are multiple candidates; set `main` manually in that case
 - Automatically sets the `main` property in `bungee.yml`
 
 **Manual override:**
@@ -157,7 +158,7 @@ bungee {
 }
 ```
 
-For more details, see the [Main Class Detection](../README.md#main-class-detection) section.
+For more details, see the [Main Class Detection](concepts.md#main-class-detection) section.
 
 ## Configuration
 
@@ -172,10 +173,10 @@ About the `bungee.yml`, See [Here](https://www.spigotmc.org/wiki/create-your-fir
 
 ```groovy
 bungee {
-    description 'A Bungeecord plugin.'
-    author 'Me'
-    depend 'foo', 'bar'
-    softDepend 'soft'
+    description = 'A Bungeecord plugin.'
+    author = 'Me'
+    depend = ['foo', 'bar']
+    softDepend = ['soft']
 }
 ```
 
