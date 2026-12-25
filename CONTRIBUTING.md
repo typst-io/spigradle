@@ -43,12 +43,10 @@ If you use IntelliJ IDEA, the IDE can automatically append this header, as long 
 - nukkit-catalog
 - bungee-catalog
 - common-catalog
-- spigot-bom-1.16.5
-- spigot-bom-1.20.1
 
 ## Versioning
 
-root [gradle.properties](gradle.properties): The Gradle plugin, catalogs, boms
+root [gradle.properties](gradle.properties): The Gradle plugin, catalogs
 
 ## Build
 

@@ -105,8 +105,11 @@ abstract class DebugExtension @Inject constructor(project: Project) {
      *
      * **JVM debug arguments:** The debug system automatically adds:
      * ```
-     * -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${jvmDebugPort}
+     * -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:${jvmDebugPort}
      * ```
+     *
+     * A debugger can connect only from the same machine, because whoever connects can run any code without a password.
+     * To debug a server in a container or on another machine, set [jvmArgs] with `address=*:5005` in a trusted network.
      */
     abstract val jvmDebugPort: Property<Int>
 

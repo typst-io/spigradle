@@ -22,7 +22,8 @@ import java.util.*
 private val textDelimiters: Set<Char> = setOf('-', '_')
 
 fun String.asKebabToCamelCase(capitalizeFirstLetter: Boolean = false): String =
-    CaseUtils.toCamelCase(this, capitalizeFirstLetter, *textDelimiters.toCharArray())
+    // it converts to lower case with the default locale, where 'I' may become another letter than 'i'
+    CaseUtils.toCamelCase(lowercase(Locale.ROOT), capitalizeFirstLetter, *textDelimiters.toCharArray())
 
 fun String.asCapitalized(): String =
     replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }

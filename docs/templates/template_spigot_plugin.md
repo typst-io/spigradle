@@ -292,7 +292,7 @@ To see the platform defaults, see the dokka(javadoc) of [SpigotBasePlugin](https
 | `version`            | `Property<String>`              | -                           | Paper/Minecraft version to download (e.g., "1.21.8") |
 | `eula`               | `Property<Boolean>`             | `false`                     | Auto-accept Minecraft EULA                           |
 | `jvmDebugPort`       | `Property<Int>`                 | `5005`                      | Port for remote JVM debugging                        |
-| `downloadSoftDepend` | `Property<Boolean>`             | `false`                     | Also download `softDepends` plugins                  |
+| `downloadSoftDepend` | `Property<Boolean>`             | `false`                     | Also download `softDepend` plugins                   |
 | `jvmArgs`            | `ListProperty<String>`          | platform defaults           | JVM arguments (e.g., `-Xmx2G`)                       |
 | `programArgs`        | `ListProperty<String>`          | platform defaults           | Server program arguments (e.g., `nogui`)             |
 | `javaVersion`        | `Property<JavaLanguageVersion>` | project toolchain           | Java version for the server                          |
@@ -327,13 +327,46 @@ debugSpigot {
 > **Warning:** Using `add()`, `set()`, or `empty()` on `jvmArgs`/`programArgs` will discard platform defaults. Use
 `append()` or `appendAll()` (Gradle 8.7+) to preserve defaults.
 
+**Remote debugging:** The debug port accepts connections only from the same machine, because whoever connects to it can
+run any code without a password. To debug a server in a container or on another machine, open the port in a network you
+trust:
+
+```kotlin
+debugSpigot {
+    // replaces the default argument
+    jvmArgs = listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005")
+}
+```
+
+#### client - [ClientExtension](https://docs.typst.io/spigradle/$SPIGRADLE_VERSION/spigradle/io.typst.spigradle.client/-client-extension/index.html)
+
+Configures the Minecraft client of the [runClient](#runclient---clientruntask) task. Nothing is required.
+
+| Property              | Type                   | Default                | Description                                                                      |
+|-----------------------|------------------------|------------------------|----------------------------------------------------------------------------------|
+| `hidden`              | `Property<Boolean>`    | `false`                | Run without showing the window and without sound                                 |
+| `version`             | `Property<String>`     | `debugSpigot.version`  | Minecraft version of the client                                                  |
+| `jvmArgs`             | `ListProperty<String>` | empty                  | JVM arguments, which override the defaults of the client                         |
+| `javaHome`            | `DirectoryProperty`    | `debugSpigot.javaHome` | Java installation directory, by default of Java 25 if the one of the server is older |
+| `fabricLoaderVersion` | `Property<String>`     | `0.20.1`               | Version of [Fabric Loader](https://fabricmc.net/develop/)                        |
+
+```kotlin
+debugSpigot {
+    version = "26.1.2"
+    eula = true
+    client {
+        hidden = true
+    }
+}
+```
+
 ## Use external dependencies
 
 Declaring dependencies to `libraries` in `plugin.yml` is the recommended approach instead of shading jar.
 
 You can use the `compileOnlySpigot` dependency configuration to declare as compileOnly and libraries in plugin.yml.
 
-To see the dependency graph of compileOnlySpigot, execute the `dependencies` Gradle task and look at the `spigotLibrariesClasspath` section. also you can see the result `plugin.yml` in build/tmp/generateSpigotPluginDescription.
+To see the dependency graph of compileOnlySpigot, execute the `dependencies` Gradle task and look at the `spigotLibrariesClasspath` section. also you can see the result `plugin.yml` in `build/generated/spigradle/spigot/resources`.
 
 The `spigotLibrariesClasspath` configuration resolves only root level dependencies.
 
@@ -369,8 +402,8 @@ Runs a local Paper server with your plugin for debugging. This task orchestrates
 
 1. **Downloads Paper server** (via `downloadPaper`) - Fetches the latest build of the specified Paper version from
    PaperMC API, including experimental builds, unless the cached jar is already that build
-2. **Prepares plugin dependencies** (via `preparePluginDependencies`) - Resolves plugins listed in `depends`/
-   `softDepends`:
+2. **Prepares plugin dependencies** (via `preparePluginDependencies`) - Resolves plugins listed in `depend`/
+   `softDepend`:
 
 - First tries to copy from your project's `compileClasspath`
 - Falls back to downloading from SpigotMC (via Spiget API) if not found
@@ -421,6 +454,114 @@ Spigradle automatically creates two run configurations (NOTE: These are only gen
 
 See [debugSpigot extension](#debugspigot-extension---debugextension) for configuration options like version, EULA
 acceptance, JVM arguments, and debug port.
+
+### runClient - [ClientRunTask](https://docs.typst.io/spigradle/$SPIGRADLE_VERSION/spigradle/io.typst.spigradle.client/-client-run-task/index.html)
+
+*Depends on: `downloadClient`*
+
+Runs a Minecraft client to test your plugin with. It only runs the client: start the server with `debugProjectName`,
+before or after the client.
+
+```bash
+./gradlew debugMyPlugin        # starts the server in a new terminal
+./gradlew runClient            # shows the window
+./gradlew runClient --hidden   # doesn't show it
+```
+
+**What it does:**
+
+1. **Downloads the client** (via `downloadClient`) - Fetches Minecraft from Mojang, Fabric Loader, Fabric API and
+   [DevAuth](https://github.com/DJtheRedstoner/DevAuth).
+   It's about 550 MB for the first time, and the files are shared by all of your projects
+2. **Starts the client and joins the debug server** as soon as both are ready. The client has the `fabric-mcp` mod, which
+   joins the server and lets the tools of [setupMcp](#setupmcp---mcpsetuptask) control the game
+
+The task runs until the game is closed, and stopping the task closes the game.
+
+**Signing in:** The client signs in to your Microsoft account. On the first run, open the URL in the output of the task;
+the error about the missing `microsoft_accounts.json` before it is harmless.
+The tokens are stored unencrypted in the `.devauth` folder of your home directory, or `~/.config/devauth` on Linux, so
+don't share it.
+To play without an account, add `-Ddevauth.enabled=false` to `client.jvmArgs` and set `online-mode=false` in
+`server.properties`.
+
+**Testing changes of the plugin:** Keep the client running, stop only the server and run `debugProjectName` again. The
+client joins the server again by itself, but not after a kick, so kicks can be tested too.
+
+**Requirements:** Minecraft 26.1 or higher; 26.1.2, 26.2 and 26.3 are tested. It runs with Java 25 or higher, which
+[Gradle finds or downloads](https://docs.gradle.org/current/userguide/toolchains.html).
+
+**Directory structure:**
+
+- Client directory: `MY_PROJECT/.gradle/spigradle-debug/client/`, where you can add mods in `mods/`
+- Global cache: `GRADLE_USER_HOME/spigradle-debug-jars/client/`, which `cleanCacheClient` deletes
+
+**Troubleshooting:**
+
+- **`You are not whitelisted on this server!`:** New servers of Minecraft 26.3 have the whitelist on. Run
+  `whitelist add YOUR_NAME` in the console of the server, or set `white-list=false` in `server.properties`
+
+See [client](#client---clientextension) for configuration options.
+
+### setupMcp - [McpSetupTask](https://docs.typst.io/spigradle/$SPIGRADLE_VERSION/spigradle/io.typst.spigradle.mcp/-mcp-setup-task/index.html)
+
+Lets an AI tool, e.g. Claude Code, control and inspect the debug server and the client with
+[MCP](https://modelcontextprotocol.io), so that it can test your plugin by itself. Run it once, and again after you
+update Spigradle or clean the debug server:
+
+```bash
+./gradlew setupMcp             # restart the AI tool when it's done for the first time
+./gradlew debugMyPlugin
+./gradlew runClient --hidden   # only needed for the tools of the client
+```
+
+**What it does:**
+
+1. **Registers the MCP server** - Adds it to `.mcp.json` of the root project, keeping the other contents
+2. **Installs the `paper-mcp` plugin** - Only in the debug server, it never gets into the JAR of your plugin
+
+**Tools:**
+
+| Tool           | Of     | What it does                                                                                         |
+|----------------|--------|------------------------------------------------------------------------------------------------------|
+| `status`       | both   | Shows whether the server and the client are ready, with the players, the plugins and the open screen |
+| `logs`         | both   | Reads the logs by level and text, or only the new lines; it also works after a crash                 |
+| `run_command`  | server | Runs a console command, and returns its output                                                       |
+| `execute_java` | server | Runs Java code with the Bukkit API and the classes of the plugins, also over several ticks           |
+| `events`       | server | Records any Bukkit event with its values and when it was cancelled, without a restart                |
+| `screenshot`   | client | Shows what the player sees, also with `--hidden`                                                     |
+| `gui_read`     | client | Reads the slots and the buttons of the open screen                                                   |
+| `gui_action`   | client | Clicks slots and buttons, and types text                                                             |
+| `chat`         | client | Sends messages and commands as the player, and reads the chat with its colors                        |
+| `input`        | client | Moves, looks, attacks and uses items like a keyboard and a mouse                                     |
+| `player_state` | client | Shows the position, the inventory, the target and the HUD, e.g. the scoreboard                       |
+
+**Requirements:**
+
+- The debug server has to run with Java 25 or higher, which `paper-mcp` is compiled for. If your project uses an older
+  version, set `javaVersion` of [debugSpigot](#debugspigot-extension---debugextension) to
+  `JavaLanguageVersion.of(25)`
+- `execute_java` needs the server to run with a JDK, not a JRE
+- `java` 17 or higher in `PATH`, which the AI tool runs the MCP server with
+
+> **Warning:** The AI can run any code in the debug server. The plugin and the mod only answer programs on your computer
+> that can read `.gradle/spigradle-debug/`. Don't copy `paper-mcp.jar` to another server.
+
+**Other AI tools:** Set the file that your tool reads, if it lists the servers in `mcpServers` like `.mcp.json`. The
+paths are absolute in it, so don't share the file:
+
+```kotlin
+tasks.setupMcp {
+    configFile = rootProject.file(".cursor/mcp.json")
+}
+```
+
+**Troubleshooting:**
+
+- **The AI doesn't see the tools:** Restart the AI tool in the root project, and approve the `minecraft` MCP server
+- **`UnsupportedClassVersionError` of `paper-mcp.jar`:** The debug server runs with a version of Java older than 25, see
+  the requirements
+- **`paper-mcp.jar` can't be written:** Stop the debug server, which uses it, and run `setupMcp` again
 
 ## Testing with MockBukkit
 

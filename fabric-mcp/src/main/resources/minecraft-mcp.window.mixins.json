@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "io.typst.minecraftmcp.fabric.mixin.window",
+  "plugin": "io.typst.minecraftmcp.fabric.HiddenWindow",
+  "compatibilityLevel": "JAVA_25",
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

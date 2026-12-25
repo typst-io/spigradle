@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "minecraft-mcp",
+  "version": "${version}",
+  "name": "Minecraft MCP",
+  "description": "Lets an MCP server see and control the client.",
+  "contact": {
+    "sources": "https://github.com/spigradle/spigradle"
+  },
+  "license": "Apache-2.0",
+  "environment": "client",
+  "accessWidener": "minecraft-mcp.accesswidener",
+  "mixins": [
+    "minecraft-mcp.mixins.json",
+    "minecraft-mcp.window.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": ">=26.1"
+  }
+}

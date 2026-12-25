@@ -29,7 +29,7 @@ import org.gradle.kotlin.dsl.create
  * - spigot([SpigotExtension]): extension for the Spigot environment
  * - repositories#spigotRepos([PaperRepositoryExtension]): extension for Spigot repository DSL.
  * - debugSpigot([DebugExtension]): extension for Spigot (Paper) debugging (configures `debug${ProjectName}` task)
- *     - jvmArgs: defaults to `-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${jvmDebugPort}`
+ *     - jvmArgs: defaults to `-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:${jvmDebugPort}`
  *     - programArgs: defaults to `nogui`
  */
 class SpigotBasePlugin : Plugin<Project> {
@@ -50,7 +50,8 @@ class SpigotBasePlugin : Plugin<Project> {
         // register paper debug extension
         project.extensions.create("debugSpigot", DebugExtension::class.java).apply {
             jvmArgs.convention(jvmDebugPort.map { port ->
-                listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${port}")
+                // only from this machine: whoever connects to it can run any code, without a password
+                listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:${port}")
             })
             programArgs.convention(listOf("nogui"))
         }

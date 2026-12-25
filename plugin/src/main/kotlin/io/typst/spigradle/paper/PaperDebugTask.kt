@@ -29,7 +29,8 @@ internal object PaperDebugTask {
         val ctx = paperCtx.ctx
         val paperDebugExt = project.extensions.getByType(DebugExtension::class.java).apply {
             jvmArgs.convention(jvmDebugPort.map { port ->
-                listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${port}")
+                // only from this machine: whoever connects to it can run any code, without a password
+                listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:${port}")
             })
             programArgs.convention(listOf("nogui"))
         }
@@ -51,9 +52,13 @@ internal object PaperDebugTask {
                 })
                 downloadSoftDepend.set(paperDebugExt.downloadSoftDepend)
                 outputDir.set(ctx.getDebugArtifactDir(project))
+                // don't capture the extension in doFirst, only what it needs
+                val minecraftVersion = paperDebugExt.version
+                val javaVersion = paperDebugExt.javaVersion.map { it.asInt() }
+                val extensionName = ctx.extensionName
                 // the check in doFirst has to run again when either of them changes
-                inputs.property("minecraftVersion", paperDebugExt.version)
-                inputs.property("javaVersion", paperDebugExt.javaVersion.map { it.asInt() }).optional(true)
+                inputs.property("minecraftVersion", minecraftVersion)
+                inputs.property("javaVersion", javaVersion).optional(true)
 
                 project.pluginManager.withPlugin("java") {
                     val artifacts = project.configurations.named("compileClasspath").map {
@@ -67,11 +72,11 @@ internal object PaperDebugTask {
                 doFirst {
                     // NOTE: minJavaVer required consistent maintenance
                     // REFERENCE: https://docs.papermc.io/paper/getting-started/#requirements
-                    val minimumJavaVersion = getMinecraftMinimumJavaVersion(paperDebugExt.version.get())
-                    val javaVersion = paperDebugExt.javaVersion.orNull?.asInt()
-                    if (javaVersion != null && javaVersion < minimumJavaVersion) {
+                    val minimumJavaVersion = getMinecraftMinimumJavaVersion(minecraftVersion.get())
+                    val actualJavaVersion = javaVersion.orNull
+                    if (actualJavaVersion != null && actualJavaVersion < minimumJavaVersion) {
                         // https://docs.gradle.org/current/userguide/reporting_problems.html
-                        throw GradleException("Paper ${paperDebugExt.version.get()} requires at least Java ${minimumJavaVersion}! Please set the `java.toolchain.languageVersion`, or `debugSpigot.javaVersion` to JavaLanguageVersion.of(${minimumJavaVersion}), or kotlin.jvmToolchain(${minimumJavaVersion}) if Kotlin!")
+                        throw GradleException("Paper ${minecraftVersion.get()} requires at least Java ${minimumJavaVersion}! Please set the `java.toolchain.languageVersion`, or `${extensionName}.javaVersion` to JavaLanguageVersion.of(${minimumJavaVersion}), or kotlin.jvmToolchain(${minimumJavaVersion}) if Kotlin!")
                     }
                 }
             }

@@ -41,6 +41,8 @@ internal data class DebugRegistrationContext(
     val eula: Provider<Boolean>? = null,
     val downloadTask: TaskProvider<out Task>? = null,
     val extraTasks: Iterable<TaskProvider<out Task>> = emptyList(),
+    /** The name of the extension that the user configures, to mention it in messages. */
+    val extensionName: String = "debugSpigot",
 ) {
     val taskGroupName: String get() = "$platformName debug"
     val downloadTaskName: String get() = "download${platformName.asCamelCase(true)}"
@@ -56,6 +58,14 @@ internal data class DebugRegistrationContext(
     internal fun getPlatformDebugDir(project: Project): Directory {
         return project.layout.projectDirectory
             .dir(".gradle/spigradle-debug/${platformName}")
+    }
+
+    /**
+     * The directory for the jars that connect the games with an AI.
+     */
+    internal fun getMcpDir(project: Project): Directory {
+        return project.layout.projectDirectory
+            .dir(".gradle/spigradle-debug/mcp")
     }
 
     internal fun getDownloadBaseDir(project: Project): File {

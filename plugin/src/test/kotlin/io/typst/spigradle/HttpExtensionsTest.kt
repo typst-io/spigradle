@@ -62,6 +62,24 @@ class HttpExtensionsTest {
     }
 
     @Test
+    fun `request is tried again only if it may succeed later`() {
+        fun failuresOf(attempts: Int, vararg statuses: Int): Pair<Int, Result<String>> {
+            var count = 0
+            val result = runCatching {
+                retryHttp(URI("http://localhost"), attempts, Duration.ofMillis(1)) {
+                    statuses.getOrNull(count++)?.let { throw HttpStatusException(URI("http://localhost"), it) }
+                    "body"
+                }
+            }
+            return count to result
+        }
+        assertEquals(3 to Result.success("body"), failuresOf(3, 503, 429))
+        assertEquals(1, failuresOf(3, 404).first)
+        assertEquals(2, failuresOf(2, 500, 502, 503).first)
+        assertTrue(failuresOf(2, 500, 502).second.isFailure)
+    }
+
+    @Test
     fun `follows redirects to the actual response`() = withServer { server, baseUri ->
         server.createContext("/redirect") { exchange ->
             exchange.use {

@@ -1048,7 +1048,7 @@ When using Shadow plugin to bundle dependencies:
 // bungee/build.gradle
 plugins {
     id 'java'
-    id("com.gradleup.shadow") version "9.2.2"
+    id("com.gradleup.shadow") version "$SHADOW_JAR_VERSION"
     alias(bungees.plugins.bungee)
 }
 
@@ -1068,7 +1068,7 @@ tasks {
 // bungee/build.gradle.kts
 plugins {
     id("java")
-    id("com.gradleup.shadow") version "9.2.2"
+    id("com.gradleup.shadow") version "$SHADOW_JAR_VERSION"
     alias(bungees.plugins.bungee)
 }
 

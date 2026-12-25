@@ -17,7 +17,10 @@
 package io.typst.spigradle.spigot
 
 import io.typst.spigradle.*
+import io.typst.spigradle.client.ClientExtension
+import io.typst.spigradle.client.ClientTask
 import io.typst.spigradle.debug.DebugExtension
+import io.typst.spigradle.mcp.McpSetupTask
 import io.typst.spigradle.paper.PaperDebugRegistrationContext
 import io.typst.spigradle.paper.PaperDebugTask
 import io.typst.spigradle.paper.PaperPlugin
@@ -53,10 +56,19 @@ import org.gradle.api.plugins.JavaPlugin
  * - cleanDebugProjectName([Delete][org.gradle.api.tasks.Delete]): task to clean the project's debug directory
  * - cleanCachePaper([Delete][org.gradle.api.tasks.Delete]): task to clean the global cached `paper.jar` file
  *
+ * Tasks for the client, configured by `debugSpigot.client`([ClientExtension]):
+ * - runClient([io.typst.spigradle.client.ClientRunTask]): task to run only the Minecraft client. The game directory is `$PROJECT_HOME/.gradle/spigradle-debug/client`
+ *   - dependsOn: `downloadClient`
+ * - downloadClient([io.typst.spigradle.client.ClientDownloadTask]): task to download the client and the mods it needs. The download path is `$GRADLE_USER_HOME/spigradle-debug-jars/client`
+ * - cleanCacheClient([Delete][org.gradle.api.tasks.Delete]): task to clean the global cached clients
+ *
+ * Tasks for MCP:
+ * - setupMcp([McpSetupTask]): task to let an AI tool control the debug server and the client. It registers the MCP server in `.mcp.json` of the root project
+ *
  * Trivial tasks for debugging:
  * - preparePluginDependencies([PluginDependencyPrepareTask]): task to download the plugin dependencies
  * - copyArtifactJar([org.gradle.api.tasks.Copy]): task to copy the project artifact JAR, writes `eula.txt`.
- * - downloadPaper([PaperDownloadTask]): task to download the latest build of the version. The download path is `$GRADLE_USER_HOME/spigradle-debug-jars/$version/${platform}.jar`
+ * - downloadPaper([PaperDownloadTask]): task to download the latest build of the version. The download path is `$GRADLE_USER_HOME/spigradle-debug-jars/${platform}/$version/${platform}.jar`
  * - createJavaDebugScript([io.typst.spigradle.debug.CreateJavaDebugScriptTask]): writes a script file to run the server on Windows/Unix
  * - prepareProjectName([org.gradle.api.Task]): A lifecycle task to prepare debugs
  *   - dependsOn: `downloadPaper`, `copyArtifactJar`, `createJavaDebugScript`, `preparePluginDependencies`
@@ -90,12 +102,15 @@ class SpigotPlugin : Plugin<Project> {
         @JvmStatic
         val SPIGOT_LIBRARIES_CLASSPATH_CONFIGURATION_NAME: String = "spigotLibrariesClasspath"
 
+        /**
+         * @return the lowest version of Java that Minecraft [semVer] runs with, or 0 if [semVer] isn't a known form
+         */
         internal fun getMinecraftMinimumJavaVersion(semVer: String): Int {
             // drop the pre-release suffix, e.g. 1.21.4-pre1, 26.4-rc-2
-            val versions = semVer.substringBefore("-").split(".")
-            val major = versions[0].toInt()
-            val minor = versions[1].toInt()
-            val fix = versions.getOrNull(2)?.toInt() ?: 0
+            val versions = semVer.substringBefore("-").split(".").map { it.toIntOrNull() ?: return 0 }
+            val major = versions[0]
+            val minor = versions.getOrNull(1) ?: return 0
+            val fix = versions.getOrNull(2) ?: 0
             // NOTE: required consistent maintenance
             return if (major == 1) {
                 if (minor <= 16) {
@@ -104,7 +119,7 @@ class SpigotPlugin : Plugin<Project> {
                 } else if (minor <= 17) {
                     // https://www.minecraft.net/en-us/article/minecraft-snapshot-21w19a
                     16
-                } else if (minor <= 20 && fix <= 4) {
+                } else if (minor < 20 || (minor == 20 && fix <= 4)) {
                     // https://www.minecraft.net/en-us/article/minecraft-1-18-pre-release-2
                     17
                 } else {
@@ -128,7 +143,8 @@ class SpigotPlugin : Plugin<Project> {
             return PaperPlugin.createPaperDebugRegistrationContext(
                 project,
                 extension.depend.map { it.toSet() },
-                extension.softDepend.map { it.toSet() }
+                extension.softDepend.map { it.toSet() },
+                "debugSpigot"
             )
         }
     }
@@ -175,5 +191,8 @@ class SpigotPlugin : Plugin<Project> {
         registerDescGenTask(project, ctx)
         val debugCtx = createPaperDebugRegistrationContext(project)
         PaperDebugTask.register(project, debugCtx)
+        val clientExtension = ClientTask.createExtension(project, project.extensions.getByType(DebugExtension::class.java))
+        ClientTask.register(project, debugCtx.ctx, clientExtension)
+        McpSetupTask.register(project, debugCtx.ctx)
     }
 }

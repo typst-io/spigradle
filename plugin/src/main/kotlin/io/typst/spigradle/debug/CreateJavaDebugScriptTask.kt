@@ -32,11 +32,16 @@ import java.nio.file.attribute.PosixFilePermission
  * The argument is parsed twice: `cmd` expands `%` in a batch file, so it's written as `%%`, and the program
  * splits its command line with the Microsoft C runtime rules, where a backslash is literal unless it precedes
  * a double quote: `\"` is a literal quote and backslashes before a quote are doubled.
+ *
+ * `cmd` doesn't know `\"` and takes it as a closing quote, so what follows could run as another command, e.g. after `&`.
+ * If there is a double quote in [xs], every character special to `cmd` is escaped with `^` instead, even the quotes.
+ *
+ * A line break ends the command and can't be escaped, so it's replaced with a space.
  */
 internal fun batchQuote(xs: String): String {
     val quoted = StringBuilder("\"")
     var backslashes = 0
-    for (c in xs) {
+    for (c in xs.replace(LINE_BREAK, " ")) {
         if (c == '\\') {
             backslashes++
             continue
@@ -51,8 +56,12 @@ internal fun batchQuote(xs: String): String {
     }
     // the closing quote follows, so the trailing backslashes have to be doubled
     quoted.append("\\".repeat(backslashes * 2)).append('"')
-    return quoted.toString().replace("%", "%%")
+    val escaped = if ('"' in xs) quoted.replace(BATCH_SPECIAL_CHARACTER) { "^${it.value}" } else quoted.toString()
+    return escaped.replace("%", "%%")
 }
+
+private val LINE_BREAK = Regex("\r\n|\r|\n")
+private val BATCH_SPECIAL_CHARACTER = Regex("[\"&|<>()^]")
 
 /**
  * Generates platform-specific starter scripts for running the debug server.
@@ -134,6 +143,9 @@ abstract class CreateJavaDebugScriptTask : DefaultTask() {
         val command = listOf(javaPath.get()) + jvmArgs.get() + listOf("-jar", jarFile.get()) + programArgs.get()
 
         val batFile = dir.resolve("starter.bat")
+        if (command.any { LINE_BREAK in it }) {
+            logger.warn("A batch file can't have a line break in an argument, so ${batFile.name} has a space instead")
+        }
         // cmd reads a batch file with CRLF reliably
         batFile.writeText(
             listOf(

@@ -154,7 +154,7 @@ class DependencyResolutionTest {
                     } else emptyList()
                 },
             Repositories.entries.map {
-                it.alias
+                it.address
             },
             SpigotPlugin::class.java
         )

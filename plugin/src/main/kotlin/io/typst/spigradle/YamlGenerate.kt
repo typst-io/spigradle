@@ -26,14 +26,12 @@ import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.*
-import org.gradle.kotlin.dsl.get
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.register
 import org.snakeyaml.engine.v2.api.Dump
 import org.snakeyaml.engine.v2.api.DumpSettings
 import org.snakeyaml.engine.v2.common.FlowStyle
 import org.snakeyaml.engine.v2.common.ScalarStyle
-import java.io.File
 import java.nio.charset.Charset
 
 /**
@@ -194,17 +192,4 @@ internal fun registerDescGenTask(
         }
     }
     return detectionTask to generationTask
-}
-
-internal fun findResourceDirs(project: Project, fileName: String): List<File> {
-    val files = mutableListOf<File>()
-    project.pluginManager.withPlugin("java") {
-        val sourceSets = project.extensions.getByType(SourceSetContainer::class)
-        files += listOf("main", "test").mapNotNull {
-            sourceSets[it].output.resourcesDir
-        }.map {
-            File(it, fileName)
-        }
-    }
-    return files
 }

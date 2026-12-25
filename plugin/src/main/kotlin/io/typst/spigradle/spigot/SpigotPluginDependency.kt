@@ -16,11 +16,11 @@
 
 package io.typst.spigradle.spigot
 
-import io.typst.spigradle.ContentSource
+import io.typst.spigradle.DependencyResolutionResult
 
 internal data class SpigotPluginDependency(
     val name: String,
     val depends: Set<String>,
     val softDepends: Set<String>,
-    val contentSource: ContentSource,
+    val dependencyResolutionResult: DependencyResolutionResult,
 )

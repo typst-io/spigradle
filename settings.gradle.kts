@@ -5,6 +5,8 @@ pluginManagement {
         mavenLocal()
         gradlePluginPortal()
         mavenCentral()
+        // Loom, for fabric-mcp
+        maven("https://maven.fabricmc.net/")
     }
 }
 
@@ -14,6 +16,18 @@ dependencyResolutionManagement {
         mavenCentral()
         gradlePluginPortal()
         maven("https://hub.spigotmc.org/nexus/content/groups/public/")
+    }
+    versionCatalogs {
+        // apply the version catalog to use the new dependency shortcut
+        create("spigots") {
+            from("io.typst:spigot-catalog:1.1.1")
+            // if you need to override the version:
+            // version("spigot-api", "1.21.10-R0.1-SNAPSHOT")
+            // to see the catalog declaration, double tab shift in IDE, search spigot-catalog
+        }
+        create("commons") {
+            from("io.typst:common-catalog:1.1.0")
+        }
     }
 }
 
@@ -25,5 +39,5 @@ rootProject.name = "spigradle"
 
 include("plugin")
 include("spigot-catalog", "bungee-catalog", "nukkit-catalog", "common-catalog")
-include("spigot-bom-1.16", "spigot-bom-1.20")
+include("mcp-bridge", "mcp-server", "paper-mcp", "fabric-mcp")
 includeBuild("build-logic")

@@ -16,10 +16,10 @@
 
 package io.typst.spigradle.spigot
 
+import io.typst.spigradle.RemoteFile
 import io.typst.spigradle.YamlValue
+import io.typst.spigradle.encodePathSegment
 import io.typst.spigradle.fetchHttpGetAsString
-import io.typst.spigradle.fetchHttpGetToFile
-import io.typst.spigradle.sha256Of
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.RegularFileProperty
@@ -98,30 +98,27 @@ abstract class PaperDownloadTask : DefaultTask() {
             return
         }
         val build = try {
-            val buildJsonURI = URI("https://fill.papermc.io/v3/projects/paper/versions/$version/builds")
-            findLatestBuild(fetchHttpGetAsString(buildJsonURI).body(), version)
+            val buildJsonURI = URI("https://fill.papermc.io/v3/projects/paper/versions/${encodePathSegment(version)}/builds")
+            findLatestBuild(fetchHttpGetAsString(buildJsonURI).body(), version, target)
         } catch (e: Exception) {
             if (!cached) throw e
             logger.warn("Couldn't check the latest build of Paper $version, using the cached jar: ${e.message}")
             didWork = false
             return
         }
-        if (isDownloaded(target, build)) {
+        if (build.file.isDownloaded()) {
             logger.info("Paper $version build #${build.id} is up to date")
             didWork = false
             return
         }
         logger.lifecycle("Downloading Paper $version build #${build.id}")
-        fetchHttpGetToFile(build.url, target, build.sha256)
+        build.file.download()
     }
 
     companion object {
-        internal fun isDownloaded(target: Path, build: PaperBuild): Boolean =
-            Files.isRegularFile(target) && sha256Of(target).equals(build.sha256, ignoreCase = true)
-
-        internal fun findLatestBuild(buildsJson: String, version: String): PaperBuild {
-            val builds = YamlValue.parse(buildsJson).asList()?.mapNotNull { it.asMap() }
-                ?: throw IllegalStateException("Unknown json shcema: $buildsJson")
+        internal fun findLatestBuild(buildsJson: String, version: String, target: Path): PaperBuild {
+            val builds = YamlValue.parseJson(buildsJson).asList()?.mapNotNull { it.asMap() }
+                ?: throw IllegalStateException("Unknown json schema: $buildsJson")
             val latest = builds.maxByOrNull {
                 (it["id"]?.value as? Number)?.toInt() ?: -1
             } ?: throw IllegalStateException("No build of Paper $version")
@@ -132,9 +129,9 @@ abstract class PaperDownloadTask : DefaultTask() {
             if (id == null || url == null || sha256 == null) {
                 throw IllegalStateException("Unknown json schema: $buildsJson")
             }
-            return PaperBuild(id, URI(url), sha256)
+            return PaperBuild(id, RemoteFile(URI(url), target, sha256, "SHA-256"))
         }
     }
 }
 
-internal data class PaperBuild(val id: Int, val url: URI, val sha256: String)
+internal data class PaperBuild(val id: Int, val file: RemoteFile)

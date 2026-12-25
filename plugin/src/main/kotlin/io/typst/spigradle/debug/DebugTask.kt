@@ -31,7 +31,10 @@ import org.gradle.kotlin.dsl.get
 import org.gradle.plugins.ide.idea.model.IdeaModel
 import org.jetbrains.gradle.ext.*
 import java.io.File
+import java.io.IOException
 import java.net.URI
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * Quotes [xs] as a single word of a POSIX shell.
@@ -53,6 +56,41 @@ internal fun appleScriptQuote(xs: String): String =
  */
 private fun runScriptCommand(workDir: String, scriptPath: String): String =
     "cd ${shellQuote(workDir)} && ${shellQuote(scriptPath)}"
+
+/**
+ * Reads the output of [process] until it ends: the process would hang once the pipe is full if nobody read it.
+ *
+ * Only the beginning is kept, because a terminal may run as long as the server.
+ */
+internal class ProcessOutput(process: Process) {
+    private val kept = StringBuffer()
+    private val reader = thread(name = "spigradle-debug-output", isDaemon = true) {
+        try {
+            process.inputReader().use { input ->
+                val buffer = CharArray(1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    kept.append(buffer, 0, count.coerceAtMost(MAX_LENGTH - kept.length))
+                }
+            }
+        } catch (_: IOException) {
+            // the process is killed
+        }
+    }
+
+    /**
+     * The output of the process that has exited. A child that is still running may hold the output open.
+     */
+    fun read(): String {
+        reader.join(1000)
+        return kept.toString()
+    }
+
+    companion object {
+        private const val MAX_LENGTH = 8192
+    }
+}
 
 internal object DebugTask {
     internal fun findAvailableTerminal(
@@ -95,6 +133,15 @@ internal object DebugTask {
 
         return null
     }
+
+    /**
+     * The command running the starter script in a new window.
+     *
+     * The path of the script is relative to [workDir]: `start` runs it with `cmd /K`, which breaks an absolute path
+     * having any of `&()^;,=`, even if it's quoted.
+     */
+    internal fun windowsTerminalCommand(title: String, workDir: String): List<String> =
+        listOf("cmd", "/c", "start", "\"$title\"", "/D", "\"$workDir\"", ".\\starter.bat")
 
     internal fun macTerminalCommand(workDir: String, scriptPath: String): List<String> {
         val appleScript = """
@@ -176,6 +223,7 @@ internal object DebugTask {
      *
      * **Configuration:**
      * - Transport: Socket
+     * - Host: `localhost`
      * - Port: Value from `debugSpigot.jvmDebugPort` (default: 5005)
      *
      * ### 2. `Run${ProjectName}` - JarApplication Run Configuration
@@ -242,7 +290,7 @@ internal object DebugTask {
         val jar = ctx.getDownloadOutputFile(project)
         project.tasks.register("cleanDebug${project.name.asCamelCase(true)}", Delete::class.java) {
             group = ctx.taskGroupName
-            description = "Clean the debug folder of the project: \$PROJECT_HOME/spigradle-debug/\$platform"
+            description = "Clean the debug folder of the project: \$PROJECT_HOME/.gradle/spigradle-debug/\$platform"
 
             delete(ctx.getPlatformDebugDir(project))
         }
@@ -279,11 +327,19 @@ internal object DebugTask {
             val ideaModel = project.rootProject.extensions["idea"] as IdeaModel
             ideaModel.project.settings {
                 runConfigurations {
-                    register("Debug${project.name.asCamelCase(true)}", Remote::class.java) {
+                    // projects of the same name are in the same container, that of the root project
+                    val nameSuffix = project.name.asCamelCase(true).let { name ->
+                        // don't get the elements, that would configure the other project too early
+                        if ("Debug$name" !in names && "Run$name" !in names) name
+                        else "$name (${project.path})"
+                    }
+                    register("Debug$nameSuffix", Remote::class.java) {
                         transport = Remote.RemoteTransport.SOCKET
+                        // the server listens only there
+                        host = "localhost"
                         port = ctx.jvmDebugPort.get()
                     }
-                    val runConfName = "Run${project.name.asCamelCase(true)}"
+                    val runConfName = "Run$nameSuffix"
                     register(runConfName, JarApplication::class.java) {
                         val paperJarPath = jar.orNull?.asFile?.absolutePath
                         if (paperJarPath != null) {
@@ -291,7 +347,7 @@ internal object DebugTask {
                         } else {
                             project.logger.log(
                                 LogLevel.WARN,
-                                "[Spigradle] IDEA run configuration `${runConfName}` is missing the required setting 'debugSpigot#version', so its `Path to JAR` field is not configured."
+                                "[Spigradle] IDEA run configuration `${runConfName}` is missing the required setting '${ctx.extensionName}#version', so its `Path to JAR` field is not configured."
                             )
                         }
                         workingDirectory = ctx.getPlatformDebugDir(project).asFile.absolutePath
@@ -320,13 +376,7 @@ internal object DebugTask {
                 val os = System.getProperty("os.name").lowercase()
 
                 val cmds = if ("windows" in os) {
-                    val scriptPath = File(debugDirPath, "starter.bat").absolutePath
-                    listOf(
-                        "cmd", "/c",
-                        "start", "\"${projectName}\"",
-                        "/D", debugDirPath,
-                        scriptPath
-                    )
+                    windowsTerminalCommand(projectName, debugDirPath)
                 } else if ("mac" in os) {
                     val scriptPath = File(debugDirPath, "starter").absolutePath
                     macTerminalCommand(debugDirPath, scriptPath)
@@ -356,11 +406,12 @@ internal object DebugTask {
                     .redirectErrorStream(true)
                     .start()
 
-                val exited = process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)
+                val output = ProcessOutput(process)
+                val exited = process.waitFor(3, TimeUnit.SECONDS)
                 if (exited) {
                     val exitCode = process.exitValue()
                     if (exitCode != 0) {
-                        throw GradleException("Process exit code: $exitCode")
+                        throw GradleException("Process exit code: $exitCode\n${output.read()}".trimEnd())
                     }
                 } else {
                     logger.log(LogLevel.LIFECYCLE, "Server launched successfully.")

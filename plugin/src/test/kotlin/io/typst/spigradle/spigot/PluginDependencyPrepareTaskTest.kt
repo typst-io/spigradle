@@ -17,7 +17,7 @@
 package io.typst.spigradle.spigot
 
 import com.sun.net.httpserver.HttpServer
-import io.typst.spigradle.ContentSource
+import io.typst.spigradle.DependencyResolutionResult
 import org.gradle.api.Project
 import org.gradle.testfixtures.ProjectBuilder
 import org.gradle.testfixtures.internal.ProjectBuilderImpl
@@ -74,6 +74,75 @@ class PluginDependencyPrepareTaskTest {
         assertContentEquals(first.readBytes(), dir.resolve("plugins/First.jar").readBytes())
         assertContentEquals(second.readBytes(), dir.resolve("plugins/Second.jar").readBytes())
         assertEquals(setOf("First.jar", "Second.jar"), dir.resolve("plugins").list()!!.toSet())
+    }
+
+    @Test
+    fun `terminates when an existing jar has another plugin name in a cycle`() {
+        val task = prepareTask()
+        val existing = dir.resolve("plugins/First.jar")
+        pluginJar("Renamed", "depend: [First]\n").copyTo(existing)
+        val bytes = existing.readBytes()
+
+        task.prepare()
+
+        assertContentEquals(bytes, existing.readBytes())
+    }
+
+    @Test
+    fun `existing jar without plugin yml is kept`() {
+        val task = prepareTask(pluginJar("First"), pluginJar("Second"))
+        task.pluginNames.set(setOf("First", "Second"))
+        // e.g. a Paper plugin, or a file that isn't a jar at all
+        val existing = dir.resolve("plugins/First.jar").apply { writeText("mine") }
+
+        task.prepare()
+
+        assertEquals("mine", existing.readText())
+        assertTrue(dir.resolve("plugins/Second.jar").isFile)
+    }
+
+    @Test
+    fun `plugin isn't copied again if an existing jar has it under another file name`() {
+        val task = prepareTask(pluginJar("Second"))
+        task.pluginNames.set(setOf("First", "Second"))
+        pluginJar("Second", "description: put by the user\n").copyTo(dir.resolve("plugins/First.jar"))
+
+        task.prepare()
+
+        assertEquals(setOf("First.jar"), dir.resolve("plugins").list()!!.toSet())
+    }
+
+    @Test
+    fun `dependency name can't lead out of the plugins directory`() {
+        val names = listOf("../Evil", "..\\Evil", "sub/Evil", dir.resolve("Evil").path)
+        val first = pluginJar("First", "depend: [${names.joinToString { "'$it'" }}]\n")
+        // each of them is found on the classpath, so it would be copied
+        val evils = names.mapIndexed { i, name ->
+            pluginJar("Evil$i").also { file ->
+                JarOutputStream(file.outputStream()).use { jar ->
+                    jar.putNextEntry(JarEntry("plugin.yml"))
+                    jar.write("name: '$name'\n".toByteArray())
+                }
+            }
+        }
+        val before = dir.list()!!.toSet() + "plugins"
+        // a backslash is an ordinary character of a file name on the other systems
+        val expected = if (File.separatorChar == '\\') setOf("First.jar") else setOf("First.jar", "..\\Evil.jar")
+
+        prepareTask(first, *evils.toTypedArray()).prepare()
+
+        assertEquals(expected, dir.resolve("plugins").list()!!.toSet())
+        assertEquals(emptySet(), dir.list()!!.filter { it.startsWith("Evil") }.toSet() - before)
+    }
+
+    @Test
+    fun `jar with a broken plugin yml doesn't stop the others`() {
+        val first = pluginJar("First")
+        val broken = pluginJar("Broken", "depend: [\n")
+
+        prepareTask(broken, first).prepare()
+
+        assertEquals(setOf("First.jar"), dir.resolve("plugins").list()!!.toSet())
     }
 
     @Test
@@ -165,7 +234,7 @@ class PluginDependencyPrepareTaskTest {
         }
     }
 
-    private fun SpigotPluginDependency.downloadUri(): URI = (contentSource as ContentSource.Memory).uri
+    private fun SpigotPluginDependency.downloadUri(): URI = (dependencyResolutionResult as DependencyResolutionResult.Remote).uri
 
     // https://github.com/typst-io/spigradle/issues/124
     @Test
@@ -186,6 +255,16 @@ class PluginDependencyPrepareTaskTest {
     fun `skips candidates failing to download`() = withSpiget(
         searchResultIds = listOf(1, 2),
         pluginNameById = mapOf(2 to "Vault"),
+    ) { spigetApi, _ ->
+        val dependency = prepareTask().downloadPluginDependency("Vault", spigetApi)
+
+        assertEquals(spigetApi.resolve("resources/2/download"), dependency?.downloadUri())
+    }
+
+    @Test
+    fun `skips candidates with a broken plugin yml`() = withSpiget(
+        searchResultIds = listOf(1, 2),
+        pluginNameById = mapOf(1 to "[", 2 to "Vault"),
     ) { spigetApi, _ ->
         val dependency = prepareTask().downloadPluginDependency("Vault", spigetApi)
 

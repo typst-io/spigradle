@@ -43,6 +43,13 @@ class MinecraftJavaVersionTest {
     }
 
     @Test
+    fun unknownVersions() {
+        for (version in listOf("latest", "1", "1.x", "", "26w14a")) {
+            assertEquals(0, getMinecraftMinimumJavaVersion(version), version)
+        }
+    }
+
+    @Test
     fun preReleaseVersions() {
         assertEquals(21, getMinecraftMinimumJavaVersion("1.21.4-pre1"))
         assertEquals(21, getMinecraftMinimumJavaVersion("1.21.5-rc1"))

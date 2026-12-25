@@ -35,9 +35,13 @@ class PaperPluginDependencyTest {
             }
         }
 
+        // it's required and its load order doesn't matter by default
+        dependencies.register("default")
+        dependencies.register("BEFORE-default") { load.set("BEFORE") }
+
         val ctx = PaperPlugin.createPaperDebugRegistrationContext(project)
 
-        assertEquals(setOf("BEFORE-true"), ctx.depend.get())
-        assertEquals(setOf("BEFORE-false", "AFTER-true", "AFTER-false"), ctx.softDepend.get())
+        assertEquals(setOf("BEFORE-true", "BEFORE-default"), ctx.depend.get())
+        assertEquals(setOf("BEFORE-false", "AFTER-true", "AFTER-false", "default"), ctx.softDepend.get())
     }
 }

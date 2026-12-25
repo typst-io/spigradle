@@ -1,18 +1,37 @@
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
+
 plugins {
     `kotlin-dsl`
     `java-gradle-plugin`
     id("spigradle-docs")
     id("spigradle-publish")
 }
+kotlin {
+    compilerOptions {
+        val kotlinVersion = KotlinVersion.fromVersion(property("kotlin.version")!!.toString())
+        apiVersion = kotlinVersion
+        languageVersion = kotlinVersion
+    }
+}
 
 description = "An intelligent Gradle plugin for developing Minecraft resources."
-
 version = property("spigradle.version")!!
 
+// the jars that `setupMcp` and `runClient` write into the project
+val mcpJars = configurations.create("mcpJars") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
+    // with its dependencies in it
+    mcpJars(project(":mcp-server", "shadowRuntimeElements"))
+    mcpJars(project(":paper-mcp"))
+    mcpJars(project(":fabric-mcp"))
     compileOnly(libs.spigot.api) // make dokka resolve the spigot-api class
     implementation(libs.kotlin.stdlib)
     implementation(libs.asm)
+    implementation(libs.gson)
     implementation(libs.snakeyamlEngine)
     implementation(libs.ideaExt.plugin)
     implementation(libs.commons.lang3)
@@ -32,6 +51,17 @@ configurations {
 }
 
 tasks {
+    processResources {
+        val props = mapOf("version" to project.property("mcp.version").toString())
+        inputs.properties(props)
+        filesMatching("mcp/version.txt") { expand(props) }
+        into("mcp") {
+            from(mcpJars)
+            // without the version: mcp/fabric-mcp.jar
+            rename { it.replace(Regex("-\\d.*(?=\\.jar$)"), "") }
+        }
+    }
+
     test {
         useJUnitPlatform()
         // Each fork starts its own TestKit daemons; more forks than ~1/3 of the cores slows down by contention

@@ -131,8 +131,8 @@ Repository shortcuts are now available via platform-specific blocks: `spigotRepo
 
 | Name                 | URL                                                      | Relations                  |
 |----------------------|----------------------------------------------------------|----------------------------|
-| bungeecord()         | https://oss.sonatype.org/content/repositories/snapshots/ | BungeeCord API             |
-| sonatype()           | https://oss.sonatype.org/content/repositories/snapshots/ | (alias for bungeecord)     |
+| bungeecord()         | https://central.sonatype.com/repository/maven-snapshots/ | BungeeCord API             |
+| sonatype()           | https://central.sonatype.com/repository/maven-snapshots/ | (alias for bungeecord)     |
 | minecraftLibraries() | https://libraries.minecraft.net                          | Brigadier                  |
 
 #### Nukkit repositories (via `nukkitRepos {}`)
@@ -147,7 +147,7 @@ Repository shortcuts are now available via platform-specific blocks: `spigotRepo
 
 | Name       | URL                                                      | Relations |
 |------------|----------------------------------------------------------|-----------|
-| sonatype() | https://oss.sonatype.org/content/repositories/snapshots/ |           |
+| sonatype() | https://central.sonatype.com/repository/maven-snapshots/ |           |
 | jitpack()  | https://jitpack.io                                       | Vault     |
 
 ### Groovy usage

@@ -16,6 +16,8 @@
 
 package io.typst.spigradle
 
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import org.snakeyaml.engine.v2.api.Load
 import org.snakeyaml.engine.v2.api.LoadSettings
 
@@ -49,5 +51,16 @@ internal data class YamlValue(val value: Any?) {
             val load = Load(loadSettings)
             return YamlValue(load.loadFromString(xs))
         }
+
+        /**
+         * Parses JSON.
+         *
+         * JSON is also YAML, but [parse] limits the size of the document and accepts text that isn't JSON, such as
+         * an error page.
+         *
+         * @throws RuntimeException if [xs] is empty or isn't JSON
+         */
+        internal fun parseJson(xs: String): YamlValue =
+            YamlValue(JsonSlurper().parseText(xs))
     }
 }

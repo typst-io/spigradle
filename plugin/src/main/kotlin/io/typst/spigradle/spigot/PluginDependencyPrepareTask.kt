@@ -16,10 +16,13 @@
 
 package io.typst.spigradle.spigot
 
-import io.typst.spigradle.ContentSource
+import io.typst.spigradle.DependencyResolutionResult
+import io.typst.spigradle.RemoteFile
 import io.typst.spigradle.YamlValue
+import io.typst.spigradle.encodePathSegment
 import io.typst.spigradle.fetchHttpGetAsByteArray
 import io.typst.spigradle.fetchHttpGetAsString
+import io.typst.spigradle.fetchHttpGetToFile
 import org.gradle.api.DefaultTask
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
@@ -39,10 +42,11 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
 import java.net.URI
-import java.net.URLEncoder
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
+import java.nio.file.Path
 import java.util.jar.JarInputStream
 
 /**
@@ -127,35 +131,30 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
         val pluginFiles = mutableMapOf<String, File>()
 
         for (file in localPluginFiles) {
-            val yamlText = readPluginYaml(file) ?: continue
-            val yaml = YamlValue.parse(yamlText)
-            val pluginName = yaml.get("name").value?.toString()
+            val pluginName = tryParse(file) { parsePluginDependency(file, local = true) }?.name
             if (pluginName != null) {
                 pluginFiles[pluginName] = file
             }
         }
 
-        // resolve the all plugin dependencies recursively
-        val allPluginDependencies = mutableMapOf<String, SpigotPluginDependency>()
+        // resolve the all plugin dependencies recursively, null if it isn't found
+        val allPluginDependencies = mutableMapOf<String, SpigotPluginDependency?>()
         val allPluginDepends = thePluginNames.toMutableList()
 
         var index = 0
         while (index < allPluginDepends.size) {
             val name = allPluginDepends[index]
             if (name !in allPluginDependencies) {
-                val outputFile = outputDir.get().asFile.resolve("${name}.jar")
-                val classpathFile = pluginFiles[name]
-                val dependency =
-                    parsePluginDependency(outputFile, local = false)
-                        ?: parsePluginDependency(classpathFile, local = true)
-                        ?: downloadPluginDependency(name)
+                val dependency = findPluginDependency(name, pluginFiles[name])
+                allPluginDependencies[name] = dependency
                 if (dependency != null) {
+                    // the jar in the output directory may have another name, which doesn't need one more jar then
+                    allPluginDependencies.putIfAbsent(dependency.name, dependency)
                     val depends = if (downloadSoftDepends) {
                         dependency.depends + dependency.softDepends
                     } else dependency.depends
 
                     allPluginDepends.addAll(depends)
-                    allPluginDependencies[dependency.name] = dependency
                 }
             }
             index++
@@ -166,7 +165,7 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
 
         // skip if all exist
         if (allPluginDependSet.all {
-                outputDir.get().asFile.resolve("${it}.jar").isFile
+                findOutputFile(it)?.isFile == true
             }) {
             logger.log(LogLevel.LIFECYCLE, "SKIPPED: All files exists, skipping write $thePluginNames")
             return
@@ -175,29 +174,28 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
         val maxSize = allPluginDependSet.maxBy { it.length }.length
         for (name in allPluginDependSet) {
             val dependency = allPluginDependencies[name]
-            if (dependency != null) {
-                val outputFile = outputDir.get().asFile.resolve("${name}.jar")
-                when (val source = dependency.contentSource) {
-                    is ContentSource.Exist -> {
+            val outputFile = findOutputFile(name)
+            if (dependency != null && outputFile != null) {
+                when (val result = dependency.dependencyResolutionResult) {
+                    is DependencyResolutionResult.Exist -> {
                         logger.log(
                             LogLevel.LIFECYCLE,
                             "SKIPPED ${name.padEnd(maxSize)} : file already exists, skipping write."
                         )
                     }
 
-                    is ContentSource.LocalFile -> {
-                        Files.copy(source.file.toPath(), outputFile.toPath())
+                    is DependencyResolutionResult.LocalFile -> {
+                        Files.copy(result.file.toPath(), outputFile.toPath())
                         logger.log(
                             LogLevel.LIFECYCLE,
-                            "SUCCESS ${name.padEnd(maxSize)} : copied from classpath ${source.file.absolutePath}."
+                            "SUCCESS ${name.padEnd(maxSize)} : copied from classpath ${result.file.absolutePath}."
                         )
                     }
 
-                    is ContentSource.Memory -> {
-                        Files.write(outputFile.toPath(), source.bytes)
+                    is DependencyResolutionResult.Remote -> {
                         logger.log(
                             LogLevel.LIFECYCLE,
-                            "SUCCESS ${name.padEnd(maxSize)} : downloaded from SpigotMC ${source.uri}."
+                            "SUCCESS ${name.padEnd(maxSize)} : downloaded from SpigotMC ${result.uri}."
                         )
                     }
                 }
@@ -210,10 +208,58 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
         }
     }
 
-    internal fun downloadPluginDependency(name: String, spigetApi: URI = SPIGET_API): SpigotPluginDependency? {
+    /**
+     * The jar of the plugin [name] in [outputDir], or null if [name] isn't a plain file name: it may come from
+     * the `plugin.yml` of a downloaded plugin, which must not decide where to write.
+     */
+    private fun findOutputFile(name: String): File? {
+        val path = try {
+            Path.of("${name}.jar")
+        } catch (_: InvalidPathException) {
+            return null
+        }
+        return if (path.root == null && path.nameCount == 1) outputDir.get().asFile.resolve(path.toString()) else null
+    }
+
+    /*
+    localFile vs classpathFile 누굴 파싱할지 계산
+
+    outputFile 이 있으면:
+    - parsing 결과 내보냄
+    - parsing 결과가 없으면 존재하는 걸로만 간주
+    없으면:
+    - classpathFile 을 parsing 시도, 실패 시 다운로드
+
+     */
+    private fun findPluginDependency(name: String, classpathFile: File?): SpigotPluginDependency? {
+        val outputFile = findOutputFile(name)
+        if (outputFile == null) {
+            logger.warn("Ignoring the plugin dependency '$name', it can't be the name of a file")
+            return null
+        }
+        if (outputFile.isFile) {
+            // never overwrite it, even if it can't be read, e.g. a Paper plugin has no plugin.yml
+            return tryParse(outputFile) { parsePluginDependency(outputFile, local = false) }
+                ?: SpigotPluginDependency(name, emptySet(), emptySet(), DependencyResolutionResult.Exist(outputFile))
+        }
+        return parsePluginDependency(classpathFile, local = true) ?: downloadPluginDependency(name, outputFile)
+    }
+
+    /**
+     * Skips a jar that is broken or has a broken `plugin.yml`, the others may still be fine.
+     */
+    private fun tryParse(origin: Any, parse: () -> SpigotPluginDependency?): SpigotPluginDependency? =
+        try {
+            parse()
+        } catch (ex: Exception) {
+            logger.warn("Couldn't read the plugin.yml of $origin: ${ex.message}")
+            null
+        }
+
+    internal fun downloadPluginDependency(name: String, destFile: File, spigetApi: URI = SPIGET_API): SpigotPluginDependency? {
         val uri = spigetSearchUri(name, spigetApi)
         val results = try {
-            YamlValue.parse(fetchHttpGetAsString(uri).body()).asList()?.take(MAX_SPIGET_CANDIDATES)
+            YamlValue.parseJson(fetchHttpGetAsString(uri).body()).asList()?.take(MAX_SPIGET_CANDIDATES)
         } catch (ex: Exception) {
             logger.log(LogLevel.WARN, "Couldn't download the dependency: $name", ex)
             emptyList()
@@ -223,25 +269,20 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
             logger.log(
                 LogLevel.DEBUG, "Spiget query result: $resultYaml"
             )
-            val idValue = resultYaml.get("id").value?.toString() ?: continue
+            val idValue = resultYaml.get("id").value?.toString()?.toLongOrNull() ?: continue
             val downloadUri = spigetApi.resolve("resources/$idValue/download")
             logger.log(
                 LogLevel.LIFECYCLE, "Downloading $name from SpigotMC, uri=${downloadUri}"
             )
-            val downloadFetchResult = runCatching { fetchHttpGetAsByteArray(downloadUri) }.getOrNull()
-            val bytes = downloadFetchResult?.body()
-            val dependency = bytes?.let {
-                parsePluginDependency(ByteArrayInputStream(it), ContentSource.Memory(it, downloadUri))
-            }
-
-            if (dependency?.name == name) {
-                return dependency
+            fetchHttpGetToFile(downloadUri, destFile.toPath())
+            return tryParse(destFile) {
+                parsePluginDependency(FileInputStream(destFile), DependencyResolutionResult.Remote(destFile, uri))
             }
         }
         return null
     }
 
-    internal fun parsePluginDependency(xs: String, source: ContentSource): SpigotPluginDependency? {
+    internal fun parsePluginDependency(xs: String, source: DependencyResolutionResult): SpigotPluginDependency? {
         val yaml = YamlValue.parse(xs)
         val name = yaml.get("name").value?.toString()
         val depends = yaml.get("depend").asList()?.mapNotNull { it.value?.toString() } ?: emptyList()
@@ -253,7 +294,7 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
 
     internal fun parsePluginDependency(
         input: InputStream,
-        source: ContentSource,
+        source: DependencyResolutionResult,
         charset: Charset = StandardCharsets.UTF_8,
     ): SpigotPluginDependency? =
         readPluginYaml(input, charset)?.let { parsePluginDependency(it, source) }
@@ -268,9 +309,9 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
             return null
         }
         val source = if (local) {
-            ContentSource.LocalFile(file)
-        } else ContentSource.Exist(file)
-        return parsePluginDependency(FileInputStream(file), source, charset)
+            DependencyResolutionResult.LocalFile(file)
+        } else DependencyResolutionResult.Exist(file)
+        return FileInputStream(file).use { parsePluginDependency(it, source, charset) }
     }
 
     companion object {
@@ -294,7 +335,7 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
         internal const val MAX_SPIGET_CANDIDATES = 3
 
         internal fun spigetSearchUri(name: String, spigetApi: URI = SPIGET_API): URI =
-            spigetApi.resolve("search/resources/${URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20")}?field=name&sort=-downloads")
+            spigetApi.resolve("search/resources/${encodePathSegment(name)}?field=name&sort=-downloads")
 
         internal fun readPluginYaml(input: InputStream, charset: Charset = StandardCharsets.UTF_8): String? {
             return JarInputStream(input).use { jin ->
@@ -304,10 +345,6 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
 
                 jin.bufferedReader(charset).readText()
             }
-        }
-
-        internal fun readPluginYaml(jar: File, charset: Charset = StandardCharsets.UTF_8): String? {
-            return readPluginYaml(FileInputStream(jar), charset)
         }
     }
 }

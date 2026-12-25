@@ -190,7 +190,7 @@ abstract class SpigotExtension @Inject constructor(private val project: Project)
      * permissions {
      *   'test.foo' {
      *     description 'Allows foo command.'
-     *     default 'true'
+     *     defaults 'true'
      *   }
      * }
      * ```
@@ -200,7 +200,7 @@ abstract class SpigotExtension @Inject constructor(private val project: Project)
      * permissions {
      *   register("test.foo") {
      *     description = "Allows foo command."
-     *     default = "true"
+     *     defaults = "true"
      *   }
      * }
      * ```

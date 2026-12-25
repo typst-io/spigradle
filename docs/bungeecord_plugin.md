@@ -31,7 +31,7 @@ The plugin requires Gradle 9.0+, the latest version is recommended.
 To update your gradle wrapper:
 
 ```
-gradlew wrapper --gradle-version 9.2.1 --distribution-type all
+gradlew wrapper --gradle-version 9.9.4 --distribution-type all
 ```
 
 ## Usage
@@ -119,14 +119,14 @@ dependencies {
 **Groovy DSL**
 ```groovy
 plugins {
-    id 'io.typst.spigradle.bungee' version '4.1.3'
+    id 'io.typst.spigradle.bungee' version '4.2.0'
 }
 ```
 
 **Kotlin DSL**
 ```kotlin
 plugins {
-    id("io.typst.spigradle.bungee") version "4.1.3"
+    id("io.typst.spigradle.bungee") version "4.2.0"
 }
 ```
 
@@ -162,7 +162,7 @@ For more details, see the [Main Class Detection](concepts.md#main-class-detectio
 
 ## Configuration
 
-### bungee - [BungeeExtension](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle.bungee/-bungee-extension/index.html)
+### bungee - [BungeeExtension](https://docs.typst.io/spigradle/4.2.0/spigradle/io.typst.spigradle.bungee/-bungee-extension/index.html)
 
 The description of your plugin for a 'bungee.yml'.
 
@@ -210,8 +210,8 @@ Repository shortcuts are available via `bungeeRepos {}` block inside `repositori
 
 | Shortcut               | URL                                                      |
 |------------------------|----------------------------------------------------------|
-| `bungeecord()`         | https://oss.sonatype.org/content/repositories/snapshots/ |
-| `sonatype()`           | https://oss.sonatype.org/content/repositories/snapshots/ |
+| `bungeecord()`         | https://central.sonatype.com/repository/maven-snapshots/ |
+| `sonatype()`           | https://central.sonatype.com/repository/maven-snapshots/ |
 | `minecraftLibraries()` | https://libraries.minecraft.net/                         |
 | `jitpack()`            | https://jitpack.io/                                      |
 
@@ -245,11 +245,11 @@ All tasks support [UP-TO-DATE checks](https://docs.gradle.org/current/userguide/
 
 **Note:** Debug tasks (server download and run) are currently **Spigot-only**. For BungeeCord, you'll need to set up your own development server.
 
-### detectBungeeEntrypoints - [SubclassDetection](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle/-subclass-detection/index.html)
+### detectBungeeEntrypoints - [SubclassDetection](https://docs.typst.io/spigradle/4.2.0/spigradle/io.typst.spigradle/-subclass-detection/index.html)
 
 Finds the main class that extends [net.md_5.bungee.api.plugin.Plugin](https://ci.md-5.net/job/BungeeCord/ws/api/target/apidocs/net/md_5/bungee/api/plugin/Plugin.html).
 
-### generateBungeePluginDescription - [YamlGenerate](https://docs.typst.io/spigradle/4.1.3/spigradle/io.typst.spigradle/-yaml-generate/index.html)
+### generateBungeePluginDescription - [YamlGenerate](https://docs.typst.io/spigradle/4.2.0/spigradle/io.typst.spigradle/-yaml-generate/index.html)
 
 *Depends on: `detectBungeeEntrypoints`*
 

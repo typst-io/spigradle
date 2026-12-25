@@ -32,9 +32,9 @@ import javax.inject.Inject
  * Groovy Example:
  * ```groovy
  * nukkit {
- *   authors = 'Me'
+ *   authors = ['Me']
  *   depend = ['ProtocolLib', 'Vault']
- *   api = '1.0.5'
+ *   api = ['1.0.5']
  *   load = 'STARTUP'
  *   commands {
  *     register("give") {
@@ -62,7 +62,7 @@ import javax.inject.Inject
  * Kotlin Example:
  * ```kotlin
  * nukkit {
- *   authors = "Me"
+ *   authors = listOf("Me")
  *   depend = listOf("ProtocolLib", "Vault")
  *   api = listOf("1.0.5")
  *   load = "STARTUP"

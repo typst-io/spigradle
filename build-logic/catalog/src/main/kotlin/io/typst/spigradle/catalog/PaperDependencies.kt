@@ -179,7 +179,7 @@ enum class PaperDependencies(
         Dependency(
             "co.aikar",
             "acf-paper",
-            PaperVersions.AFC.version,
+            PaperVersions.ACF.version,
             "acf-paper",
         )
     ),

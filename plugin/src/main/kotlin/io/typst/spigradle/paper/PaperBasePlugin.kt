@@ -41,7 +41,8 @@ class PaperBasePlugin : Plugin<Project> {
         // register paper debug extension
         project.extensions.create("debugPaper", DebugExtension::class.java).apply {
             jvmArgs.convention(jvmDebugPort.map { port ->
-                listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:${port}")
+                // only from this machine: whoever connects to it can run any code, without a password
+                listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:${port}")
             })
             programArgs.convention(listOf("nogui"))
         }

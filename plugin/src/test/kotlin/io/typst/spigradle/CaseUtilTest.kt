@@ -44,6 +44,9 @@ class CaseUtilTest {
             assertEquals("Item", "item".asCapitalized())
             assertEquals("Item", "item".asCamelCase(true))
             assertEquals("ItemShop", "item-shop".asCamelCase(true))
+            // and lower-cases 'I' to dotless 'ı' (U+0131)
+            assertEquals("item", "Item".asCamelCase())
+            assertEquals("MyApiPlugin", "my-API-plugin".asCamelCase(true))
             assertEquals("debugItem", "debug${"item".asCamelCase(true)}")
         } finally {
             Locale.setDefault(defaultLocale)

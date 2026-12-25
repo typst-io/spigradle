@@ -53,6 +53,7 @@ class PaperPlugin : Plugin<Project> {
             project: Project,
             depend: Provider<Set<String>>,
             softDepend: Provider<Set<String>>,
+            extensionName: String,
         ): PaperDebugRegistrationContext {
             val debugExtension = project.extensions.getByType(DebugExtension::class.java)
             val javaPlugin = project.propertyPlugin("java")
@@ -71,7 +72,8 @@ class PaperPlugin : Plugin<Project> {
                 debugExtension.jvmDebugPort,
                 debugExtension.javaHome.map { it.file("bin/java") },
                 false,
-                debugExtension.eula
+                debugExtension.eula,
+                extensionName = extensionName,
             )
             return PaperDebugRegistrationContext(
                 subCtx,
@@ -84,21 +86,24 @@ class PaperPlugin : Plugin<Project> {
             project: Project,
         ): PaperDebugRegistrationContext {
             val extension = project.extensions.getByType(PaperExtension::class.java)
+            // the defaults of paper-plugin.yml: https://docs.papermc.io/paper/dev/getting-started/paper-plugins/#dependency-declaration
+            fun isRequiredBefore(dependency: PaperPluginDependency): Boolean =
+                dependency.load.getOrElse("OMIT") == "BEFORE" && dependency.required.getOrElse(true)
             val depend = project.provider {
                 extension.serverDependencies.flatMap {
-                    if (it.load.get() == "BEFORE" && it.required.get()) {
+                    if (isRequiredBefore(it)) {
                         listOf(it.name)
                     } else emptyList()
                 }.toSet()
             }
             val softDepend = project.provider {
                 extension.serverDependencies.flatMap {
-                    if (it.load.get() != "BEFORE" || !it.required.get()) {
+                    if (!isRequiredBefore(it)) {
                         listOf(it.name)
                     } else emptyList()
                 }.toSet()
             }
-            return createPaperDebugRegistrationContext(project, depend, softDepend)
+            return createPaperDebugRegistrationContext(project, depend, softDepend, "debugPaper")
         }
     }
 

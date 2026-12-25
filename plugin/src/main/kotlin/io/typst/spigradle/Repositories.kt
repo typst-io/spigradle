@@ -17,6 +17,7 @@
 package io.typst.spigradle
 
 enum class Repositories(val address: String, val alias: String) {
-    SONATYPE("https://oss.sonatype.org/content/repositories/snapshots/", "sonatype"),
+    // the snapshots of Maven Central, which replaced oss.sonatype.org
+    SONATYPE("https://central.sonatype.com/repository/maven-snapshots/", "sonatype"),
     JITPACK("https://jitpack.io", "jitpack"),
 }

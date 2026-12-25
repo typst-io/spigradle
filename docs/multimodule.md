@@ -44,13 +44,13 @@ Multi-module projects offer several benefits for Minecraft plugin development:
 ## Requirements
 
 - Gradle 9.0+ (the latest version is recommended)
-- Spigradle 4.1.3 or higher
+- Spigradle 4.2.0 or higher
 - Basic understanding of Gradle multi-module projects
 
 To update your gradle wrapper:
 
 ```bash
-gradlew wrapper --gradle-version 9.2.1 --distribution-type all
+gradlew wrapper --gradle-version 9.9.4 --distribution-type all
 ```
 
 ## Project Structure
@@ -1050,7 +1050,7 @@ When using Shadow plugin to bundle dependencies:
 // bungee/build.gradle
 plugins {
     id 'java'
-    id("com.gradleup.shadow") version "9.2.2"
+    id("com.gradleup.shadow") version "9.3.0"
     alias(bungees.plugins.bungee)
 }
 
@@ -1070,7 +1070,7 @@ tasks {
 // bungee/build.gradle.kts
 plugins {
     id("java")
-    id("com.gradleup.shadow") version "9.2.2"
+    id("com.gradleup.shadow") version "9.3.0"
     alias(bungees.plugins.bungee)
 }
 

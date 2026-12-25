@@ -208,8 +208,8 @@ Repository shortcuts are available via `bungeeRepos {}` block inside `repositori
 
 | Shortcut               | URL                                                      |
 |------------------------|----------------------------------------------------------|
-| `bungeecord()`         | https://oss.sonatype.org/content/repositories/snapshots/ |
-| `sonatype()`           | https://oss.sonatype.org/content/repositories/snapshots/ |
+| `bungeecord()`         | https://central.sonatype.com/repository/maven-snapshots/ |
+| `sonatype()`           | https://central.sonatype.com/repository/maven-snapshots/ |
 | `minecraftLibraries()` | https://libraries.minecraft.net/                         |
 | `jitpack()`            | https://jitpack.io/                                      |
 
