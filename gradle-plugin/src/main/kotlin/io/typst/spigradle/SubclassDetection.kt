@@ -118,6 +118,7 @@ internal fun Project.getSubclassDetectionFallbackProperty(
  * ```
  * @since 1.3.0
  */
+@CacheableTask
 abstract class SubclassDetection : DefaultTask() {
     init {
         group = "spigradle"

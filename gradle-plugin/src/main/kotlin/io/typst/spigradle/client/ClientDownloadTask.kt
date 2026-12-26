@@ -29,6 +29,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputFile
@@ -55,6 +56,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * @see ClientRunTask
  */
+@CacheableTask
 abstract class ClientDownloadTask : DefaultTask() {
     init {
         description = "Download the Minecraft client and the mods it needs"
