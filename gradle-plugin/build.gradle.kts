@@ -32,6 +32,7 @@ dependencies {
     implementation(libs.kotlin.stdlib)
     implementation(libs.asm)
     implementation(libs.gson)
+    implementation(libs.tomlj)
     implementation(libs.snakeyamlEngine)
     implementation(libs.ideaExt.plugin)
     implementation(libs.commons.lang3)

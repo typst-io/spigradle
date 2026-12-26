@@ -22,6 +22,8 @@ The directories are the ones that the games run in. The MCP server reads two fil
 
 - The plugin and the mod work as soon as they are installed. Who can read `minecraft-mcp.json` can run any code on the
   server, so never install the plugin on a public server.
+- `paper-mcp` cancels the kicks of the server for spamming and flying, for players on the same machine. Plugins still see
+  the `PlayerKickEvent`, as cancelled. The packet limiter of Paper has no event, so it still applies.
 - `--instructions` adds a text for the AI, for what only the project knows: how to build it and start the games.
 - `fabric-mcp` hides the window of the client if the system property `minecraft.mcp.hidden` is `true`.
 - A killed game leaves its file. The file is valid only if the process `pid` runs and started before the file was
@@ -107,8 +109,8 @@ Items are like the ones of the client, with `meta` for what else their `ItemMeta
 
 ## With Spigradle
 
-Spigradle contains the three jars. `setupMcp` registers the MCP server in `.mcp.json` and installs the plugin, and
-`runClient` puts the mod into the client and hides its window with `--hidden`. Everything is in
+Spigradle contains the three jars. `setupMcp` registers the MCP server in the file of the AI tool, e.g. `.mcp.json`, and
+installs the plugin, and `runClient` puts the mod into the client and hides its window with `--hidden`. Everything is in
 `.gradle/spigradle-debug/` of the project:
 
 | Path                           | Written by  | Content                                                              |

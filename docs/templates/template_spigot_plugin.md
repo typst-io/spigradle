@@ -505,7 +505,7 @@ See [client](#client---clientextension) for configuration options.
 
 ### setupMcp - [McpSetupTask](https://docs.typst.io/spigradle/$SPIGRADLE_VERSION/spigradle/io.typst.spigradle.mcp/-mcp-setup-task/index.html)
 
-Lets an AI tool, e.g. Claude Code, control and inspect the debug server and the client with
+Lets an AI tool, e.g. Claude Code, Codex or Antigravity, control and inspect the debug server and the client with
 [MCP](https://modelcontextprotocol.io), so that it can test your plugin by itself. Run it once, and again after you
 update Spigradle or clean the debug server:
 
@@ -517,8 +517,10 @@ update Spigradle or clean the debug server:
 
 **What it does:**
 
-1. **Registers the MCP server** - Adds it to `.mcp.json` of the root project, keeping the other contents
-2. **Installs the `paper-mcp` plugin** - Only in the debug server, it never gets into the JAR of your plugin
+1. **Registers the MCP server** - Adds it to the file that your AI tool reads, keeping the other contents
+2. **Installs the `paper-mcp` plugin** - Only in the debug server, it never gets into the JAR of your plugin. The server
+   doesn't kick players on your computer for spamming or flying while it's installed, since an AI sends commands faster
+   than a person. Kicks by plugins still work
 
 **Tools:**
 
@@ -547,18 +549,45 @@ update Spigradle or clean the debug server:
 > **Warning:** The AI can run any code in the debug server. The plugin and the mod only answer programs on your computer
 > that can read `.gradle/spigradle-debug/`. Don't copy `paper-mcp.jar` to another server.
 
-**Other AI tools:** Set the file that your tool reads, if it lists the servers in `mcpServers` like `.mcp.json`. The
-paths are absolute in it, so don't share the file:
+**Choosing the AI tools:**
+
+```bash
+./gradlew setupMcp --agent=codex
+./gradlew setupMcp --agent=claude --agent=antigravity
+```
+
+| `--agent`     | AI tool     | File in the root project  | Looked for in the home directory |
+|---------------|-------------|---------------------------|----------------------------------|
+| `claude`      | Claude Code | `.mcp.json`               | `.claude/`, `.claude.json`       |
+| `codex`       | Codex       | `.codex/config.toml`      | `.codex/`                        |
+| `antigravity` | Antigravity | `.agents/mcp_config.json` | `.gemini/config/`                |
+
+Without `--agent`, the first of these that applies is used:
+
+1. The files that the MCP server is already registered in, which are also updated if you choose other tools
+2. The only file of the table that the root project has
+3. The file of the only tool that is found in your home directory
+4. `.mcp.json`, if nothing is found
+
+If several are found in 2 or 3, the task fails without changing anything, and tells you to choose.
+
+Only `.mcp.json` can be shared with others. The paths in the other files are absolute, so don't commit them. If you move
+the project, remove the server from them and run `setupMcp` with `--agent` again.
+
+**Other AI tools:** Set the file that your tool reads, if it lists the servers in `mcpServers` like `.mcp.json`, or in
+`mcp_servers` like Codex if it's a `.toml` file:
 
 ```kotlin
 tasks.setupMcp {
-    configFile = rootProject.file(".cursor/mcp.json")
+    configFiles.from(rootProject.file(".cursor/mcp.json"))
 }
 ```
 
 **Troubleshooting:**
 
-- **The AI doesn't see the tools:** Restart the AI tool in the root project, and approve the `minecraft` MCP server
+- **The AI doesn't see the tools:** Restart the AI tool in the root project, and approve the `minecraft` MCP server.
+  Codex reads the file only if you trust the project. Antigravity doesn't read it in an editor that is connected with
+  `agy acp`
 - **`UnsupportedClassVersionError` of `paper-mcp.jar`:** The debug server runs with a version of Java older than 25, see
   the requirements
 - **`paper-mcp.jar` can't be written:** Stop the debug server, which uses it, and run `setupMcp` again

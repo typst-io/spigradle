@@ -22,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class McpConfigTest {
     private fun jar(project: String = "", version: String = "4.2.0") =
@@ -31,7 +32,7 @@ class McpConfigTest {
     private val optionArgs = listOf("--server", "a/paper", "--client", "a/client")
 
     private fun register(config: String, jar: String = jar(), project: String = "my-plugin") =
-        McpConfig.register(config, jar, options, project).text
+        JsonMcpConfig.register(config, McpServer(jar, options, project)).text
 
     private fun serversOf(config: String) = YamlValue.parseJson(config).get("mcpServers").asMap().orEmpty()
 
@@ -93,7 +94,10 @@ class McpConfigTest {
     fun `is unchanged when it's already registered`() {
         // even if it's formatted or named differently
         val config = register("").replace(Regex("\\s+"), " ").replace("\"minecraft\"", "\"game\"")
-        assertEquals(McpConfig(config, "game"), McpConfig.register(config, jar(), options, "my-plugin"))
+        val server = McpServer(jar(), options, "my-plugin")
+        assertEquals(McpConfig(config, "game"), JsonMcpConfig.register(config, server))
+        assertEquals("game", JsonMcpConfig.findName(config, server))
+        assertNull(JsonMcpConfig.findName(config, McpServer(jar("another/"), options, "another")))
     }
 
     @Test
@@ -141,5 +145,11 @@ class McpConfigTest {
             setOf("minecraft", "minecraft-my-plugin", "minecraft-another"),
             serversOf(register(updated, jar("another/"), "another")).keys
         )
+    }
+
+    @Test
+    fun `server name has only the characters that every tool accepts`() {
+        val config = register(register(""), jar("another/"), "내 plugin.v2")
+        assertEquals(setOf("minecraft", "minecraft---plugin-v2"), serversOf(config).keys)
     }
 }

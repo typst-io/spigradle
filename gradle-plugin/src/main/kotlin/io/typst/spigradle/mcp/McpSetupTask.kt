@@ -22,25 +22,40 @@ import io.typst.spigradle.replaceFileIfChanged
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
+import org.gradle.api.tasks.options.Option
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 
 /**
- * Lets an AI tool, such as Claude Code, control the debug server and the client with
+ * Lets an AI tool, such as Claude Code, Codex and Antigravity, control the debug server and the client with
  * [MCP](https://modelcontextprotocol.io).
  *
  * - Puts the plugin `paper-mcp.jar` into the debug server.
  * - Writes the MCP server, and what it tells the AI about the project, into [mcpDir].
- * - Registers the MCP server in [configFile]. Everything else in the file is kept.
+ * - Registers the MCP server in the file that the AI tool reads. Everything else in the file is kept.
+ *
+ * The files are, the first that applies:
+ * 1. The ones chosen with `--agent` or [configFiles], and the ones that it's already registered in
+ * 2. The ones that it's already registered in
+ * 3. The one that the project has, of the files of the known [AI tools][McpAgent]
+ * 4. The one of the only AI tool that has been used on this computer
+ * 5. `.mcp.json`, if no AI tool is found
+ *
+ * If several are found in 3 or 4, it fails without changing anything, and the user has to choose with `--agent`.
  *
  * It only sets them up, so run it once, and again after updating Spigradle or cleaning the debug server.
  * Then start the debug server with `debug${ProjectName}`, and the client with `runClient`.
@@ -51,7 +66,7 @@ import java.nio.file.Files
  * **Example:**
  * ```kotlin
  * tasks.setupMcp {
- *     configFile = rootProject.file(".cursor/mcp.json")
+ *     configFiles.from(rootProject.file(".cursor/mcp.json"))
  * }
  * ```
  */
@@ -62,15 +77,28 @@ abstract class McpSetupTask : DefaultTask() {
     }
 
     /**
-     * The JSON file to register the MCP server in, in the property `mcpServers`.
+     * The AI tools to register the MCP server for. It takes precedence over [configFiles].
      *
-     * The paths are relative only in the default file, so that it can be shared with others.
-     *
-     * **Default:** `.mcp.json` of the root project, which Claude Code reads
+     * **Example:** `./gradlew setupMcp --agent=claude --agent=codex`
      */
-    // Gradle doesn't run the tasks with the same output at once: the projects of a build share the file
-    @get:OutputFile
-    abstract val configFile: RegularFileProperty
+    @get:Input
+    @get:Option(
+        option = "agent",
+        description = "The AI tool to set up: claude, codex or antigravity (can be used multiple times to specify multiple tools)."
+    )
+    abstract val agents: ListProperty<McpAgent>
+
+    /**
+     * The files to register the MCP server in, for the AI tools that `--agent` doesn't know.
+     *
+     * A `.toml` file has the servers in `mcp_servers` like the one of Codex, and any other is a JSON file that has them in
+     * `mcpServers`. The paths are absolute, except in `.mcp.json` of the root project, which can be shared with others.
+     *
+     * **Default:** empty, the files are found automatically
+     */
+    // not an output: Gradle creates the directories of outputs, and what is found would depend on the last build
+    @get:Internal
+    abstract val configFiles: ConfigurableFileCollection
 
     /**
      * The directory for the MCP server.
@@ -103,6 +131,12 @@ abstract class McpSetupTask : DefaultTask() {
     abstract val rootDir: DirectoryProperty
 
     /**
+     * The home directory of the user, which the AI tools are looked for in.
+     */
+    @get:Internal
+    abstract val homeDir: DirectoryProperty
+
+    /**
      * The name to tell the MCP server apart from the ones of the other projects.
      */
     @get:Internal
@@ -124,20 +158,32 @@ abstract class McpSetupTask : DefaultTask() {
     fun setup() {
         val dir = mcpDir.get().asFile
         val serverJar = dir.resolve("mcp-server-${McpJar.VERSION}.jar")
-        // the debug server may be using it: fail before anything is changed
+        val instructions = dir.resolve("instructions.md")
+        // it fails if a file is broken, or if the user has to choose: nothing is changed before that
+        val registrations = prepareRegistrations(serverJar, instructions)
+
+        // the debug server may be using it: fail before anything else is changed
         write(McpJar.PAPER_MCP, pluginFile.get().asFile)
         val isUpdated = write(McpJar.MCP_SERVER, serverJar)
+        val isTold = replaceFileIfChanged(instructions.toPath(), createInstructions().toByteArray())
+        val changed = registrations.filter { it.write() }
+        // not before the files have the path of the new one
         dir.listFiles { file -> file != serverJar && OLD_SERVER.matches(file.name) }.orEmpty().forEach {
             // it fails on Windows if the AI tool still runs it, the next run deletes it
             it.delete()
         }
 
-        val instructions = dir.resolve("instructions.md")
-        val isTold = replaceFileIfChanged(instructions.toPath(), createInstructions().toByteArray())
-        val isRegistered = register(serverJar, instructions)
         logger.lifecycle("Next steps:")
-        if (isUpdated || isTold || isRegistered) {
+        if (isUpdated || isTold || changed.isNotEmpty()) {
             logger.lifecycle("- Restart the AI tool, and allow it to use the MCP server")
+        }
+        for (file in changed.map { it.file }) {
+            if (file == McpAgent.CODEX.getConfigFile(rootDir.get().asFile)) {
+                logger.lifecycle("- Trust the project in Codex, it doesn't read ${display(file)} otherwise")
+            }
+            if (!isShareable(file)) {
+                logger.lifecycle("- Don't commit ${display(file)}, its paths are only valid on this computer")
+            }
         }
         logger.lifecycle("- Start the debug server, or restart it if it's running: ./gradlew ${debugTaskPath.get()}")
         logger.lifecycle("- Start the client: ./gradlew ${clientTaskPath.get()}")
@@ -170,15 +216,30 @@ abstract class McpSetupTask : DefaultTask() {
     """.trimIndent() + "\n"
 
     /**
-     * @return whether the file is changed
+     * What the files will be, none of them is changed yet.
      */
-    private fun register(serverJar: File, instructions: File): Boolean {
-        val file = configFile.get().asFile
+    private fun prepareRegistrations(serverJar: File, instructions: File): List<Registration> {
         val root = rootDir.get().asFile
-        fun pathOf(target: File) = if (file == root.resolve(DEFAULT_CONFIG_FILE)) {
+        val chosen = agents.get().map { it.getConfigFile(root) }.ifEmpty { configFiles.files }.toSet()
+        val registered = (McpAgent.entries.map { it.getConfigFile(root) } + configFiles.files).filterTo(mutableSetOf()) { file ->
+            val server = createServer(file, serverJar, instructions)
+            file.isFile && readConfig(file) { findName(it, server) != null }
+        }
+        val targets = McpTargets.find(chosen, registered, root, homeDir.get().asFile)
+        targets.reason?.let { logger.lifecycle(it) }
+        return targets.files.map { file ->
+            val server = createServer(file, serverJar, instructions)
+            readConfig(file) { Registration(file, it, register(it, server)) }
+        }
+    }
+
+    private fun createServer(configFile: File, serverJar: File, instructions: File): McpServer {
+        val root = rootDir.get().asFile
+        fun pathOf(target: File) = if (isShareable(configFile)) {
             // Claude Code expands it, and requires the default value
             "\${CLAUDE_PROJECT_DIR:-.}/${target.relativeTo(root).invariantSeparatorsPath}"
         } else {
+            // Antigravity runs the server in the directory that it was started in, which may be a subdirectory
             target.invariantSeparatorsPath
         }
         val options = mapOf(
@@ -186,22 +247,40 @@ abstract class McpSetupTask : DefaultTask() {
             "--client" to pathOf(clientDir.get().asFile),
             "--instructions" to pathOf(instructions),
         )
-        val before: String
-        val config = try {
+        return McpServer(pathOf(serverJar), options, projectName.get())
+    }
+
+    private fun isShareable(configFile: File): Boolean = configFile == McpAgent.CLAUDE.getConfigFile(rootDir.get().asFile)
+
+    /**
+     * @param block gets the content of [file], which is empty if it doesn't exist
+     */
+    private fun <T> readConfig(file: File, block: McpConfigFormat.(String) -> T): T {
+        val format = McpConfigFormat.of(file)
+        return try {
             // unlike readText, it fails if the file isn't in UTF-8 instead of damaging it
-            before = if (file.isFile) Files.readString(file.toPath()) else ""
-            McpConfig.register(before, pathOf(serverJar), options, projectName.get())
+            format.block(if (file.isFile) Files.readString(file.toPath()) else "")
         } catch (e: IOException) {
-            throw GradleException("$file isn't valid JSON in UTF-8, fix it first: ${e.message ?: e}", e)
+            throw GradleException("$file isn't valid ${format.displayName} in UTF-8, fix it first: ${e.message ?: e}", e)
+        } catch (e: McpConfigEditException) {
+            throw GradleException("Couldn't change $file: ${e.message}", e)
         }
-        if (config.text == before) {
-            logger.lifecycle("The MCP server '${config.serverName}' is already registered in ${display(file)}")
-            return false
+    }
+
+    private inner class Registration(val file: File, private val before: String, private val config: McpConfig) {
+        /**
+         * @return whether the file is changed
+         */
+        fun write(): Boolean {
+            if (config.text == before) {
+                logger.lifecycle("The MCP server '${config.serverName}' is already registered in ${display(file)}")
+                return false
+            }
+            file.parentFile.mkdirs()
+            file.writeText(config.text)
+            logger.lifecycle("Registered the MCP server '${config.serverName}' in ${display(file)}")
+            return true
         }
-        file.parentFile.mkdirs()
-        file.writeText(config.text)
-        logger.lifecycle("Registered the MCP server '${config.serverName}' in ${display(file)}")
-        return true
     }
 
     private fun display(file: File): String {
@@ -211,7 +290,6 @@ abstract class McpSetupTask : DefaultTask() {
 
     companion object {
         const val TASK_NAME: String = "setupMcp"
-        private const val DEFAULT_CONFIG_FILE = ".mcp.json"
         private val OLD_SERVER = Regex("mcp-server-.*\\.jar")
 
         /**
@@ -219,11 +297,15 @@ abstract class McpSetupTask : DefaultTask() {
          */
         internal fun register(project: Project, debugCtx: DebugRegistrationContext) {
             val debugTaskName = debugCtx.getRunDebugTaskName(project)
+            val configLock = project.gradle.sharedServices.registerIfAbsent("spigradleMcpConfig", McpConfigLock::class.java) {
+                maxParallelUsages.set(1)
+            }
             val setupMcp = project.tasks.register(TASK_NAME, McpSetupTask::class.java) {
                 group = debugCtx.taskGroupName
 
                 rootDir.set(project.rootDir)
-                configFile.convention(rootDir.file(DEFAULT_CONFIG_FILE))
+                homeDir.fileProvider(project.providers.systemProperty("user.home").map { File(it) })
+                usesService(configLock)
                 mcpDir.set(debugCtx.getMcpDir(project))
                 serverDir.set(debugCtx.getPlatformDebugDir(project))
                 clientDir.set(ClientTask.getGameDir(project))
@@ -240,3 +322,8 @@ abstract class McpSetupTask : DefaultTask() {
         }
     }
 }
+
+/**
+ * The projects of a build share the files that the MCP servers are registered in, so only one can change them at once.
+ */
+internal abstract class McpConfigLock : BuildService<BuildServiceParameters.None>

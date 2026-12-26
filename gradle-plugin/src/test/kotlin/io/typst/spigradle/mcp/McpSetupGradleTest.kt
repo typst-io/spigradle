@@ -23,6 +23,7 @@ import io.typst.spigradle.writeGroovy
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.junit.jupiter.api.io.TempDir
+import org.tomlj.Toml
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.test.BeforeTest
@@ -65,21 +66,40 @@ class McpSetupGradleTest {
                     version.set('1.21.8')
                     eula.set(true)
                 }
+                // not the one of who runs the tests
+                setupMcp {
+                    homeDir = rootProject.file('home')
+                }
                 """.trimIndent()
             )
         }
     }
 
-    private fun build(vararg args: String): BuildResult = GradleRunner.create()
+    private fun runner(vararg args: String): GradleRunner = GradleRunner.create()
         .withProjectDir(dir)
         .withPluginClasspath()
         .withArguments(*args, "--configuration-cache", "--stacktrace")
-        .build()
-        .also { println(it.output) }
 
-    private fun registeredArgs(file: String = ".mcp.json"): Map<String, List<String>> =
-        YamlValue.parseJson(dir.resolve(file).readText()).get("mcpServers").asMap().orEmpty()
+    private fun build(vararg args: String): BuildResult = runner(*args).build().also { println(it.output) }
+
+    private fun registeredArgs(file: String = ".mcp.json"): Map<String, List<String>> {
+        val config = dir.resolve(file)
+        if (config.extension == "toml") {
+            val servers = Toml.parse(config.toPath()).getTable("mcp_servers")!!
+            return servers.keySet().associateWith { name ->
+                servers.getTable(listOf(name))!!.getArray("args")!!.toList().map { it as String }
+            }
+        }
+        return YamlValue.parseJson(config.readText()).get("mcpServers").asMap().orEmpty()
             .mapValues { it.value.strings("args") }
+    }
+
+    private val absoluteRoot: String get() = dir.canonicalFile.invariantSeparatorsPath
+
+    /**
+     * What `setupMcp` writes, except for the config files.
+     */
+    private fun writtenFiles(): List<String> = listOf(serverJar, pluginJar, instructions).filter { dir.resolve(it).exists() }
 
     @Test
     fun `sets up a project once`() {
@@ -127,43 +147,123 @@ class McpSetupGradleTest {
                 id 'io.typst.spigradle.spigot'
             }
             tasks.named('setupMcp') {
-                configFile = file('.cursor/mcp.json')
+                configFiles.from('.cursor/mcp.json')
             }
             """.trimIndent()
         )
         build(":setupMcp")
         assertEquals(
-            mapOf("minecraft" to expectedArgs(dir.canonicalFile.invariantSeparatorsPath)),
+            mapOf("minecraft" to expectedArgs(absoluteRoot)),
             registeredArgs(".cursor/mcp.json")
         )
+        assertFalse(dir.resolve(".mcp.json").exists())
+
+        // it's registered there, so it isn't left with the old version
+        dir.resolve(".cursor/mcp.json").apply { writeText(readText().replace(McpJar.VERSION, "0.0.1")) }
+        build(":setupMcp", "--agent=codex")
+        assertEquals(mapOf("minecraft" to expectedArgs(absoluteRoot)), registeredArgs(".cursor/mcp.json"))
+        assertEquals(mapOf("minecraft" to expectedArgs(absoluteRoot)), registeredArgs(".codex/config.toml"))
+    }
+
+    @Test
+    fun `chosen tools are set up with the registered ones`() {
+        build(":setupMcp")
+        // as if Spigradle were updated
+        dir.resolve(".mcp.json").apply { writeText(readText().replace(McpJar.VERSION, "0.0.1")) }
+        val oldJar = dir.resolve(".gradle/spigradle-debug/mcp/mcp-server-0.0.1.jar").apply { writeText("old") }
+
+        val result = build(":setupMcp", "--agent=codex", "--agent=codex")
+        assertContains(result.output, "Trust the project in Codex")
+        assertContains(result.output, "Don't commit ${File(".codex/config.toml").path}")
+        assertFalse(oldJar.exists())
+        assertEquals(mapOf("minecraft" to expectedArgs("\${CLAUDE_PROJECT_DIR:-.}")), registeredArgs())
+        assertEquals(mapOf("minecraft" to expectedArgs(absoluteRoot)), registeredArgs(".codex/config.toml"))
+        // Gradle would create it if the file were an output
+        assertFalse(dir.resolve(".agents").exists())
+
+        // both are registered now, so there is nothing to choose
+        assertEquals(2, Regex("already registered").findAll(build(":setupMcp").output).count())
+    }
+
+    @Test
+    fun `nothing is changed if there are several tools to choose from`() {
+        dir.resolve("home/.claude").mkdirs()
+        dir.resolve("home/.codex").mkdirs()
+        for (task in listOf(":setupMcp", "setupMcp")) {
+            val result = runner(task, "--continue").buildAndFail()
+            assertContains(result.output, "claude, codex.")
+            assertContains(result.output, "./gradlew setupMcp --agent=claude --agent=codex")
+            assertEquals(emptyList(), writtenFiles())
+            assertEquals(emptyList(), listOf(".mcp.json", ".codex", ".agents").filter { dir.resolve(it).exists() })
+        }
+
+        // it's found when the task runs, so the project doesn't have to be configured again
+        dir.resolve("home/.claude").delete()
+        val result = build(":setupMcp", "--continue")
+        assertContains(result.output, "Reusing configuration cache.")
+        assertContains(result.output, "Only codex is found")
+        assertEquals(setOf("minecraft"), registeredArgs(".codex/config.toml").keys)
         assertFalse(dir.resolve(".mcp.json").exists())
     }
 
     @Test
-    fun `MCP server accepts the registered arguments`() {
-        build(":setupMcp")
-        val java = File(System.getProperty("java.home"), "bin/java").path
-        val args = registeredArgs().values.single().map { it.replace("\${CLAUDE_PROJECT_DIR:-.}", ".") }
-        val output = dir.resolve("output.txt")
-        val process = ProcessBuilder(listOf(java) + args).directory(dir)
-            .redirectErrorStream(true).redirectOutput(output).start()
-        try {
-            // it stops when the input ends, and fails at once if it can't read the arguments or the instructions
-            process.outputStream.close()
-            assertTrue(process.waitFor(30, TimeUnit.SECONDS))
-        } finally {
-            process.destroyForcibly()
+    fun `unknown tool is refused with the known ones`() {
+        val result = runner(":setupMcp", "--agent=cursor").buildAndFail()
+        assertContains(result.output, "CLAUDE, CODEX, ANTIGRAVITY")
+        assertEquals(emptyList(), writtenFiles())
+    }
+
+    @Test
+    fun `works with an old version of Gradle`() {
+        runner("setupMcp", "--agent=claude", "--agent=codex", "--agent=antigravity", "--parallel")
+            .withGradleVersion("8.14.3").build()
+        for (file in listOf(".mcp.json", ".codex/config.toml", ".agents/mcp_config.json")) {
+            assertEquals(2, registeredArgs(file).size, file)
         }
-        assertEquals(0, process.exitValue(), output.readText())
+    }
+
+    @Test
+    fun `MCP server accepts the registered arguments`() {
+        build(":setupMcp", "--agent=claude", "--agent=codex", "--agent=antigravity")
+        val java = File(System.getProperty("java.home"), "bin/java").path
+        // Codex and Antigravity can be started in a subdirectory
+        for ((file, workingDir) in mapOf(
+            ".mcp.json" to dir, ".codex/config.toml" to dir.resolve("sub"), ".agents/mcp_config.json" to dir.resolve("sub")
+        )) {
+            val args = registeredArgs(file).values.single().map { it.replace("\${CLAUDE_PROJECT_DIR:-.}", ".") }
+            val output = dir.resolve("output.txt")
+            val process = ProcessBuilder(listOf(java) + args).directory(workingDir)
+                .redirectErrorStream(true).redirectOutput(output).start()
+            try {
+                // it stops when the input ends, and fails at once if it can't read the arguments or the instructions
+                process.outputStream.close()
+                assertTrue(process.waitFor(30, TimeUnit.SECONDS))
+            } finally {
+                process.destroyForcibly()
+            }
+            assertEquals(0, process.exitValue(), "$file: ${output.readText()}")
+        }
     }
 
     @Test
     fun `config file in another encoding is left as it is`() {
         val config = "{\"note\": \"한글\"}".toByteArray(charset("MS949"))
         dir.resolve(".mcp.json").writeBytes(config)
-        val result = GradleRunner.create().withProjectDir(dir).withPluginClasspath().withArguments(":setupMcp").buildAndFail()
+        val result = runner(":setupMcp").buildAndFail()
         assertContains(result.output, "isn't valid JSON in UTF-8, fix it first")
         assertContentEquals(config, dir.resolve(".mcp.json").readBytes())
+        assertEquals(emptyList(), writtenFiles())
+    }
+
+    @Test
+    fun `nothing is changed if one of the files is broken`() {
+        val broken = dir.resolve(".codex/config.toml").createDirectories().apply { writeText("[mcp_servers") }
+        // it may be registered there, even if another tool is chosen
+        val result = runner(":setupMcp", "--agent=claude").buildAndFail()
+        assertContains(result.output, "isn't valid TOML in UTF-8, fix it first")
+        assertEquals("[mcp_servers", broken.readText())
+        assertFalse(dir.resolve(".mcp.json").exists())
+        assertEquals(emptyList(), writtenFiles())
     }
 
     @Test

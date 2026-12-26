@@ -63,7 +63,7 @@ import org.gradle.api.plugins.JavaPlugin
  * - cleanCacheClient([Delete][org.gradle.api.tasks.Delete]): task to clean the global cached clients
  *
  * Tasks for MCP:
- * - setupMcp([McpSetupTask]): task to let an AI tool control the debug server and the client. It registers the MCP server in `.mcp.json` of the root project
+ * - setupMcp([McpSetupTask]): task to let an AI tool control the debug server and the client. It registers the MCP server in the file that the AI tool reads, e.g. `.mcp.json` of the root project
  *
  * Trivial tasks for debugging:
  * - preparePluginDependencies([PluginDependencyPrepareTask]): task to download the plugin dependencies

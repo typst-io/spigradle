@@ -76,6 +76,7 @@ public final class McpPlugin extends JavaPlugin {
         compiler = new SnippetCompiler(classes);
         events = new EventWatcher(this, classes);
         mainThread = findMainThread();
+        getServer().getPluginManager().registerEvents(new KickGuard(), this);
         // in the working directory, like the logs
         Path discovery = Path.of(BridgeServer.FILE_NAME).toAbsolutePath();
         try {
