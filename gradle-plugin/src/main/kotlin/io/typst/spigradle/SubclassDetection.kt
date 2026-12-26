@@ -135,6 +135,7 @@ abstract class SubclassDetection : DefaultTask() {
     /**
      * The class directories used to target of the subclass detection.
      */
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     @get:SkipWhenEmpty
     @get:InputFiles
     abstract val classDirectories: ConfigurableFileCollection

@@ -65,6 +65,7 @@ import java.nio.charset.Charset
  *
  * @since 1.3.0
  */
+@CacheableTask
 abstract class YamlGenerate : DefaultTask() {
     init {
         group = "spigradle"
@@ -89,9 +90,24 @@ abstract class YamlGenerate : DefaultTask() {
     abstract val fallbackFiles: MapProperty<String, RegularFile>
 
     // a map can't be @InputFiles, so track the files separately
+    @get:PathSensitive(PathSensitivity.NONE)
     @get:InputFiles
     val fallbackFileInputs: Provider<Collection<RegularFile>>
         get() = fallbackFiles.map { it.values }
+
+    /**
+     * The property name to the content of its file in [fallbackFiles], without the unreadable files.
+     */
+    // fallbackFileInputs doesn't tell which property a file belongs to
+    @get:Input
+    val fallbackValues: Provider<Map<String, String>>
+        get() = fallbackFiles.map { files ->
+            buildMap {
+                for ((key, file) in files) {
+                    runCatching { file.asFile.readText() }.onSuccess { put(key, it) }
+                }
+            }
+        }
 
     /**
      * The encoding of the file.
@@ -108,14 +124,8 @@ abstract class YamlGenerate : DefaultTask() {
     fun readProperties(): Map<String, Any> {
         val ret = mutableMapOf<String, Any>()
         ret.putAll(properties.get())
-        for ((key, file) in fallbackFiles.get()) {
-            if (ret[key] != null) continue
-            val fileText = runCatching {
-                file.asFile.readText()
-            }.getOrNull()
-            if (fileText != null) {
-                ret[key] = fileText
-            }
+        for ((key, value) in fallbackValues.get()) {
+            ret.putIfAbsent(key, value)
         }
         return ret
     }
@@ -179,7 +189,7 @@ internal fun registerDescGenTask(
     val generatedResourceDir = project.layout.buildDirectory.dir(YamlGenerate.getGeneratedResourceDir(ctx.platformName))
     val generationTask = project.tasks.register(ctx.generateDescriptionTaskName, YamlGenerate::class) {
         group = ctx.platformName
-        inputs.files(ctx.getDetectionOutputFiles())
+        inputs.files(ctx.getDetectionOutputFiles()).withPathSensitivity(PathSensitivity.NONE)
         setDescriptionProperties(ctx)
         outputFiles.from(generatedResourceDir.map { it.file(ctx.descFileName) })
     }

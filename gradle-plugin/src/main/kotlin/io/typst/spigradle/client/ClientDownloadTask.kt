@@ -29,11 +29,11 @@ import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
-import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.lang.module.ModuleDescriptor
 import java.net.URI
 import java.net.URLEncoder
@@ -56,7 +56,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * @see ClientRunTask
  */
-@CacheableTask
+@DisableCachingByDefault(because = "It keeps the files in its own global cache")
 abstract class ClientDownloadTask : DefaultTask() {
     init {
         description = "Download the Minecraft client and the mods it needs"

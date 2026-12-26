@@ -28,6 +28,7 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -54,6 +55,7 @@ import java.nio.file.Path
  * @throws IllegalStateException if the API response doesn't match the expected schema
  * @see io.typst.spigradle.debug.DebugTask
  */
+@DisableCachingByDefault(because = "A newer build can be published while the version stays the same")
 abstract class PaperDownloadTask : DefaultTask() {
     init {
         group = "spigradle debug"

@@ -23,6 +23,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission
 
@@ -88,6 +89,7 @@ private val BATCH_SPECIAL_CHARACTER = Regex("[\"&|<>()^]")
  *
  * @see io.typst.spigradle.debug.DebugTask
  */
+@DisableCachingByDefault(because = "It writes small scripts into the server directory, which has other files too")
 abstract class CreateJavaDebugScriptTask : DefaultTask() {
     init {
         group = "spigradle debug"

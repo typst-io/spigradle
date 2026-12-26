@@ -22,6 +22,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.net.URI
 
 /**
@@ -62,6 +63,7 @@ import java.net.URI
  *
  * @since 1.3.0
  */
+@DisableCachingByDefault(because = "The remote file can change while its URI stays the same")
 abstract class Download : DefaultTask() {
     init {
         group = "spigradle"

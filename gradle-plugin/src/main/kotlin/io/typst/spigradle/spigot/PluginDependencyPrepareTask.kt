@@ -37,6 +37,7 @@ import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -80,6 +81,7 @@ import java.util.jar.JarInputStream
  * - The task validates that downloaded plugins have the correct name in their plugin.yml
  * - Uses the `compileClasspath` configuration to search for plugin JARs
  */
+@DisableCachingByDefault(because = "It depends on remote search results and the jars already in the output directory")
 abstract class PluginDependencyPrepareTask : DefaultTask() {
     init {
         group = "spigradle debug"
