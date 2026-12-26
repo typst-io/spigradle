@@ -37,7 +37,7 @@ plugins {
 
 rootProject.name = "spigradle"
 
-include("plugin")
+include("gradle-plugin", "intellij-plugin")
 include("spigot-catalog", "bungee-catalog", "nukkit-catalog", "common-catalog")
 include("mcp-bridge", "mcp-server", "paper-mcp", "fabric-mcp")
 includeBuild("build-logic")

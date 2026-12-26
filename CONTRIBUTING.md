@@ -38,7 +38,8 @@ If you use IntelliJ IDEA, the IDE can automatically append this header, as long 
   - docs(spigradle-docs): Generate documentation with Dokka
   - java(spigradle-java): Centralizes the Java toolchain/version.
   - publish(spigradle-publish): Publishes plugins to the Gradle Plugin Portal.
-- plugin: The Gradle plugins spigot, nukkit, bungee, ...
+- gradle-plugin: The Gradle plugins spigot, nukkit, bungee, ...
+- intellij-plugin: The IntelliJ IDEA plugin, see its [README](intellij-plugin/README.md).
 - spigot-catalog
 - nukkit-catalog
 - bungee-catalog
@@ -46,7 +47,7 @@ If you use IntelliJ IDEA, the IDE can automatically append this header, as long 
 
 ## Versioning
 
-root [gradle.properties](gradle.properties): The Gradle plugin, catalogs
+root [gradle.properties](gradle.properties): The Gradle plugin, catalogs, the IntelliJ plugin
 
 ## Build
 
@@ -96,10 +97,11 @@ Some special characters may need to be escaped, for example `$`.
 ## Maintenance
 The following must be updated consistently:
 - ASM: [libs.version.toml#L6](gradle/libs.versions.toml)
-- Minimum Java version: [SpigotPlugin.kt#L80](plugin/src/main/kotlin/io/typst/spigradle/spigot/SpigotPlugin.kt)
+- Minimum Java version: [SpigotPlugin.kt#L80](gradle-plugin/src/main/kotlin/io/typst/spigradle/spigot/SpigotPlugin.kt)
 - Kotlin version: sync with Gradle embedded Kotlin version
 - Hardcoded versions in [spigradle-docs.gradle.kts](build-logic/docs/src/main/kotlin/spigradle-docs.gradle.kts) (KOTLIN_VERSION, SHADOW_JAR_VERSION, IDEA_EXT_VERSION)
 - Catalog versions: [gradle.properties](gradle.properties)
+- Mockito: [libs.versions.toml](gradle/libs.versions.toml) and `MOCKITO` in [GradlePreviewBuild.kt](intellij-plugin/src/main/kotlin/io/typst/spigradle/intellij/preview/GradlePreviewBuild.kt)
 
 ## Good articles
 
