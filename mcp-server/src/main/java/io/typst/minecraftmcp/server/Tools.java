@@ -298,7 +298,7 @@ final class Tools implements McpSyncToolRepository {
         args.put("clientDirectory", client.directory().toAbsolutePath().toString());
         while (true) {
             try {
-                return server.call("java.execute", args.put("timeoutMs", remainingMs), remainingMs + CALL_TIMEOUT_MS);
+                return server.executeJava(args.put("timeoutMs", remainingMs), remainingMs + CALL_TIMEOUT_MS);
             } catch (GameOffException e) {
                 // it may be starting; in the other cases, the code may have run
                 if (e.reason != GameOffException.Reason.NOT_RUNNING || System.nanoTime() >= end) {

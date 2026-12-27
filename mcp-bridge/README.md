@@ -46,7 +46,8 @@ out, and `dropped` is there if entries after `since`, matching or not, are alrea
 |-----------------|-------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
 | `status`        |                               | `ready` (it has finished starting), `version`, `minecraftVersion`, `port`, `onlineMode`, `players: [{name, world, x, y, z}]`, `plugins: [{name, version, enabled}]`, `eventCursor` |
 | `command.run`   | `command`, `collectMs?`       | `success`, `output: [line]`: what is logged for `collectMs` after the command, without color codes. By default until nothing comes for 0.1 s, or 0.3 s if there is nothing |
-| `java.execute`  | `code`, `timeoutMs?=10000`, `clientDirectory?` | `value`, after the server has finished starting |
+| `java.execute`  | `code`, `timeoutMs?=10000`, `clientDirectory?`, `id?` | `value`, after the server has finished starting |
+| `java.cancel`   | `id`                          | `{}`, also if no `java.execute` with this `id` runs                                                                                 |
 | `events.watch`  | `type`                        | `type` (the full class name), `cursor`, `listeners: [{plugin, priority, ignoreCancelled, listener}]`                                |
 | `events.unwatch`| `type?` (all)                 | `watching: [type]`                                                                                                                  |
 | `events.read`   | `since?=0`, `type?`, `limit?=50` | `cursor`, `events: [{seq, time, type, cancelled?, cancelledAt?, mainThread, values: {getter: value}}]`                           |
@@ -62,6 +63,11 @@ packages of `org.bukkit` that the server has and `java.util` are imported, excep
 `wait(ticks);` in the code pauses it without blocking the main thread, also in loops and in `if`: what follows is compiled
 as a callback, see `WaitRewriter`. It doesn't work in a lambda, a class or `synchronized`. A code that takes too long is
 stopped at a `wait`, and only what is in its `finally` still runs.
+
+`java.cancel` stops the `java.execute` with the same `id` in the same way, and its answer is the error `Cancelled`. The
+caller chooses the `id`, a new one for each call. A code that hasn't started yet never runs, also if the cancel comes
+before its `java.execute`. What runs between two `wait`s can't be stopped. The plugin doesn't notice that a caller has
+closed its connection, so the MCP server calls `java.cancel` when the AI tool cancels `execute_java`.
 
 `client` in the code plays as the player: the plugin calls the mod like the MCP server does, with the
 `minecraft-mcp.json` in `clientDirectory`. It reads the file at each call, so the client can start while the code waits.

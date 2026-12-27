@@ -16,8 +16,6 @@
 
 package io.typst.minecraftmcp.paper;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import io.typst.minecraftmcp.bridge.BridgeServer;
 import io.typst.minecraftmcp.bridge.Params;
 import io.typst.minecraftmcp.bridge.RpcException;
@@ -42,7 +40,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.logging.Level;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -52,7 +49,6 @@ import java.util.regex.Pattern;
 public final class McpPlugin extends JavaPlugin {
     // the MCP server waits a little longer
     private static final int TIMEOUT_MS = 30_000;
-    private static final int CLEANUP_TICKS = 200;
     private static final int MAX_OUTPUT_MS = 300;
     private static final int QUIET_MS = 100;
     private static final int POLL_MS = 10;
@@ -60,6 +56,7 @@ public final class McpPlugin extends JavaPlugin {
 
     private ServerClasses classes;
     private SnippetCompiler compiler;
+    private SnippetRunner snippets;
     private EventWatcher events;
     // null if this server has none: its next tick runs the tasks then
     private Executor mainThread;
@@ -76,6 +73,8 @@ public final class McpPlugin extends JavaPlugin {
         compiler = new SnippetCompiler(classes);
         events = new EventWatcher(this, classes);
         mainThread = findMainThread();
+        snippets = new SnippetRunner(classes, compiler,
+                (task, ticks) -> getServer().getScheduler().runTaskLater(this, task, ticks), this::runNow, getLogger());
         getServer().getPluginManager().registerEvents(new KickGuard(), this);
         // in the working directory, like the logs
         Path discovery = Path.of(BridgeServer.FILE_NAME).toAbsolutePath();
@@ -84,6 +83,7 @@ public final class McpPlugin extends JavaPlugin {
                     "status", params -> status(),
                     "command.run", this::runCommand,
                     "java.execute", this::executeJava,
+                    "java.cancel", snippets::cancel,
                     "events.watch", params -> {
                         Class<? extends Event> type = events.find(params.getString("type"));
                         return onMainThread(TIMEOUT_MS, () -> events.watch(type));
@@ -229,100 +229,7 @@ public final class McpPlugin extends JavaPlugin {
             // the classes of the plugins aren't available before
             onMainThread(timeoutMs, () -> null);
         }
-        String code = params.getString("code");
-        ClientConnection connection = new ClientConnection(
-                params.has("clientDirectory") ? Path.of(params.getString("clientDirectory")) : null);
-        SnippetClient client = new SnippetClient(connection);
-        Execution execution = new Execution(new SnippetSteps(compiler.compile(code, client)), client);
-        if (code.contains("client")) {
-            client.skipOldMessages();
-        }
-        if (code.contains("wait")) {
-            // it counts whole ticks
-            getServer().getScheduler().runTask(this, execution);
-        } else {
-            runNow(execution);
-        }
-        try (connection) {
-            JsonObject result = new JsonObject();
-            result.add("value", execution.result.get(Math.max(1, end - System.nanoTime()), TimeUnit.NANOSECONDS));
-            return result;
-        } catch (TimeoutException e) {
-            throw new RpcException(execution.stop(timeoutMs));
-        } catch (ExecutionException e) {
-            throw new RpcException(classes.describe(e.getCause()));
-        }
-    }
-
-    /**
-     * A snippet that runs on the main thread, and leaves it whenever it waits.
-     */
-    private final class Execution implements Runnable {
-        private final SnippetSteps steps;
-        private final SnippetClient client;
-        private final CompletableFuture<JsonElement> result = new CompletableFuture<>();
-        private long pausedUntil = System.nanoTime();
-        private volatile boolean isStarted;
-        private volatile boolean isRunning;
-
-        private Execution(SnippetSteps steps, SnippetClient client) {
-            this.steps = steps;
-            this.client = client;
-        }
-
-        @Override
-        public void run() {
-            isStarted = true;
-            if (result.isDone()) {
-                return;
-            }
-            long now = System.nanoTime();
-            if (now - pausedUntil < 0) {
-                getServer().getScheduler().runTaskLater(McpPlugin.this, this, 1);
-                return;
-            }
-            isRunning = true;
-            try {
-                int ticks = steps.run();
-                pausedUntil = client.endOfPause(now, ticks);
-                if (ticks == 0) {
-                    result.complete(JsonValues.of(steps.value()));
-                } else {
-                    getServer().getScheduler().runTaskLater(McpPlugin.this, this, ticks);
-                }
-            } catch (Throwable e) {
-                result.completeExceptionally(e);
-            } finally {
-                isRunning = false;
-            }
-        }
-
-        /**
-         * @return why it was stopped
-         */
-        private String stop(int timeoutMs) {
-            result.cancel(false);
-            getServer().getScheduler().runTask(McpPlugin.this, () -> cleanUp(true, CLEANUP_TICKS));
-            if (!isStarted) {
-                return "The main thread of the server was busy for " + timeoutMs + " ms, so it was not started";
-            }
-            return "It didn't finish in " + timeoutMs + " ms, "
-                    + (isRunning ? "and still runs on the main thread" : "and was stopped at a wait(). Raise `timeoutMs` if it needs more");
-        }
-
-        /**
-         * Runs what is in a {@code finally}, on the main thread, so not while the snippet still runs.
-         */
-        private void cleanUp(boolean isFirst, int ticksLeft) {
-            try {
-                int ticks = isFirst ? steps.stop() : steps.run();
-                if (ticks > 0 && ticks <= ticksLeft) {
-                    getServer().getScheduler().runTaskLater(McpPlugin.this, () -> cleanUp(false, ticksLeft - ticks), ticks);
-                }
-            } catch (Throwable e) {
-                getLogger().log(Level.WARNING, "The finally of a stopped code has failed", e);
-            }
-        }
+        return snippets.execute(params, timeoutMs, end);
     }
 
     private <T> T onMainThread(int timeoutMs, Callable<T> task) throws Exception {

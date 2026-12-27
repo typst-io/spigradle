@@ -87,6 +87,7 @@ final class FakeGame implements AutoCloseable {
         handlers.put("java.execute", params -> {
             throw new RpcException("cannot find symbol: " + params.getString("code"));
         });
+        handlers.put("java.cancel", params -> Map.of());
         handlers.put("screenshot", params -> Map.of("mimeType", "image/png", "data", PNG, "width", 1, "height", 1));
         handlers.put("gui.read", params -> Map.of("open", false));
         RpcHandler echo = params -> params.json();

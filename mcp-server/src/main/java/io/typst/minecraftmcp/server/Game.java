@@ -34,6 +34,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.UUID;
 
 /**
  * The server or the client, called over HTTP. See {@code mcp-bridge/README.md} for the protocol.
@@ -41,6 +42,7 @@ import java.time.Duration;
 final class Game {
     static final JsonMapper JSON = JsonMapper.shared();
 
+    private static final int CANCEL_TIMEOUT_MS = 5000;
     private static final HttpClient HTTP;
 
     static {
@@ -83,15 +85,40 @@ final class Game {
      * @throws ToolException    if it answers with an error
      */
     JsonNode call(String method, ObjectNode params, long timeoutMs) throws ToolException, InterruptedException {
+        return call(findAgent(), method, params, timeoutMs);
+    }
+
+    /**
+     * Calls {@code java.execute}, and cancels it in the game if this thread is interrupted: the game doesn't notice that
+     * nobody waits for its answer anymore.
+     */
+    JsonNode executeJava(ObjectNode params, long timeoutMs) throws ToolException, InterruptedException {
         JsonNode agent = findAgent();
+        String id = UUID.randomUUID().toString();
+        try {
+            return call(agent, "java.execute", params.put("id", id), timeoutMs);
+        } catch (InterruptedException e) {
+            // Not send(), which another interrupt would end. Nobody is there to be told if it fails.
+            HTTP.sendAsync(request(agent, "java.cancel", JSON.createObjectNode().put("id", id), CANCEL_TIMEOUT_MS),
+                    HttpResponse.BodyHandlers.discarding());
+            throw e;
+        }
+    }
+
+    private static HttpRequest request(JsonNode agent, String method, ObjectNode params, long timeoutMs) {
         ObjectNode body = JSON.createObjectNode().put("method", method);
         body.set("params", params);
-        HttpRequest request = HttpRequest.newBuilder(URI.create(agent.path("url").asString("") + "/rpc"))
+        return HttpRequest.newBuilder(URI.create(agent.path("url").asString("") + "/rpc"))
                 .header("Authorization", "Bearer " + agent.path("token").asString(""))
                 .header("Content-Type", "application/json")
                 .timeout(Duration.ofMillis(timeoutMs))
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();
+    }
+
+    private JsonNode call(JsonNode agent, String method, ObjectNode params, long timeoutMs)
+            throws ToolException, InterruptedException {
+        HttpRequest request = request(agent, method, params, timeoutMs);
         JsonNode answer;
         try {
             answer = JSON.readTree(HTTP.send(request, HttpResponse.BodyHandlers.ofString()).body());

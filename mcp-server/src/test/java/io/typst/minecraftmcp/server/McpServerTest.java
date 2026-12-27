@@ -27,6 +27,7 @@ import io.modelcontextprotocol.modern.client.McpClient;
 import io.modelcontextprotocol.modern.client.McpSyncClient;
 import io.modelcontextprotocol.modern.client.transport.StdioMcpClientTransport;
 import io.modelcontextprotocol.modern.server.McpSyncResponse;
+import io.typst.minecraftmcp.bridge.RpcException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,11 +44,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -168,6 +172,50 @@ class McpServerTest {
         // nor do the other calls
         assertFalse(call(5, "status", "{}").path("isError").asBoolean(false));
         assertExits();
+    }
+
+    @Test
+    void cancelledJavaIsCancelledInTheGame() throws Exception {
+        start();
+        try (FakeGame server = FakeGame.start(dir.resolve("server"))) {
+            BlockingQueue<String> started = new LinkedBlockingQueue<>();
+            BlockingQueue<String> cancelled = new LinkedBlockingQueue<>();
+            server.handlers.put("java.execute", params -> {
+                started.add(params.getString("id", ""));
+                // like the plugin, it doesn't notice that the MCP server is gone
+                Thread.sleep(20_000);
+                return Map.of();
+            });
+            server.handlers.put("java.cancel", params -> {
+                cancelled.add(params.getString("id"));
+                return Map.of();
+            });
+            for (int request = 1; request <= 2; request++) {
+                send("\"id\":" + request + ",\"method\":\"tools/call\",\"params\":{\"name\":\"execute_java\","
+                        + "\"arguments\":{\"code\":\"wait(100)\"}," + META + "}");
+            }
+            String first = started.poll(10, TimeUnit.SECONDS);
+            String second = started.poll(10, TimeUnit.SECONDS);
+            assertNotEquals(first, second);
+
+            send("\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}");
+            String id = cancelled.poll(5, TimeUnit.SECONDS);
+            assertTrue(id != null && (id.equals(first) || id.equals(second)), id);
+            // only this one
+            assertNull(cancelled.poll(300, TimeUnit.MILLISECONDS));
+            // a cancelled request has no answer, so the next one is of this request
+            assertFalse(call(3, "status", "{}").path("isError").asBoolean(false));
+
+            // a game that can't cancel it doesn't matter
+            server.handlers.put("java.cancel", params -> {
+                cancelled.add(params.getString("id"));
+                throw new RpcException("Unknown method: java.cancel");
+            });
+            send("\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":2}");
+            assertEquals(id.equals(first) ? second : first, cancelled.poll(5, TimeUnit.SECONDS));
+            assertFalse(call(4, "status", "{}").path("isError").asBoolean(false));
+            assertExits();
+        }
     }
 
     private static String text(CallToolResult result) {
