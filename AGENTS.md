@@ -16,3 +16,4 @@ Spigradle: a Gradle plugin for developing Spigot, BungeeCord and NukkitX plugins
 - `debugSpigot { }` is an extension, not a task. The task is `debug${ProjectName}`.
 - `SpigotExtension.load` is a `Property<String>` (`"STARTUP"` or `"POSTWORLD"`); the `Load` enum was removed.
 - The `paper` and `paper-base` plugins exist in code but are not released.
+- MCP `2026-07-28` has no `initialize` and no sessions: every request has its version in `_meta`, and state between calls needs an explicit cursor. `mcp-server` supports only this version.

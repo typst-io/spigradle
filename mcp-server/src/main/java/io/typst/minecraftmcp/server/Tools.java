@@ -33,17 +33,22 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static io.typst.minecraftmcp.server.Game.JSON;
 
 /**
  * The tools for the AI. Every AI tool sends their descriptions to the model, so they are short.
+ *
+ * <p>They remember nothing between calls: MCP has no sessions, and an AI tool can share this process between
+ * conversations. What goes on from an earlier call takes a cursor.
  */
 final class Tools implements McpSyncToolRepository {
     private static final int STATUS_TIMEOUT_MS = 5000;
@@ -57,7 +62,6 @@ final class Tools implements McpSyncToolRepository {
     // most replies come within 0.2 s, but e.g. a command that opens a menu has none
     private static final int REPLY_MS = 500;
     private static final int WAIT_FOR_MS = 5000;
-    private static final int MAX_ACTION_BARS = 1000;
     private static final int SCREEN_MS = 3000;
     private static final int MAX_LOG_LENGTH = 20_000;
 
@@ -77,10 +81,6 @@ final class Tools implements McpSyncToolRepository {
     private final Game server;
     private final Game client;
     private final List<McpSyncTool> tools;
-    // up to where the AI has read the chat, or null before it has read any
-    private volatile Long chatCursor;
-    // plugins send the same ones again and again
-    private final Set<String> shownActionBars = ConcurrentHashMap.newKeySet();
 
     Tools(Game server, Game client) {
         this.server = server;
@@ -182,16 +182,18 @@ final class Tools implements McpSyncToolRepository {
                         }""", args -> client.call("gui.action", args, CALL_TIMEOUT_MS), "action"),
                 json("chat", CHANGES, """
                         send: sends `message` as the player, or runs it as a command if it starts with /, and reads the \
-                        reply. read: only reads. Returns all that you haven't read yet, incl. system messages and the \
-                        action bar, as soon as something comes or after 0.5 s. An action bar that you have seen before is \
-                        left out, and counted in `repeated`; `since` and `waitFor` show it.""", """
+                        reply. read: only reads. Returns what came after the send, or after `since`, incl. system messages \
+                        and the action bar, as soon as something comes or after 0.5 s. To go on from there, pass its \
+                        `cursor` as `since`: read returns the latest messages without it. The same action bar is shown \
+                        once, where it came last, and the others are counted in `repeated`.""", """
                         {
                           "action": {"type": "string", "enum": ["send", "read"]},
                           "message": {"type": "string"},
                           "waitFor": {"type": "string", "description": \
-                        "Wait up to 5 s for a message with this text. The others are returned too"},
+                        "Wait up to 5 s for a message with this text. The others are returned too. read needs `since` for it"},
                           "timeoutMs": {"type": "integer", "maximum": 120000, "description": "To wait for longer"},
-                          "since": {"type": ["string", "integer"], "description": "A cursor, to read again from there"},
+                          "since": {"type": ["string", "integer"], "description": \
+                        "A `cursor` of this tool, or the `chatCursor` of `status`"},
                           "formatted": {"type": "boolean", "default": false, "description": \
                         "Add the text with its colors as § codes"},
                           "limit": {"type": "integer", "default": 50}
@@ -222,11 +224,7 @@ final class Tools implements McpSyncToolRepository {
     private JsonNode status(ObjectNode args) throws IOException, InterruptedException {
         ObjectNode result = JSON.createObjectNode();
         result.set("server", status(server));
-        ObjectNode clientStatus = status(client);
-        result.set("client", clientStatus);
-        if (chatCursor == null && clientStatus.has("chatCursor")) {
-            chatCursor = clientStatus.get("chatCursor").asLong();
-        }
+        result.set("client", status(client));
         return result;
     }
 
@@ -318,16 +316,19 @@ final class Tools implements McpSyncToolRepository {
 
     private JsonNode chat(ObjectNode args) throws ToolException, InterruptedException {
         JsonNode since = withSeq(args).get("since");
-        Long unread = since == null ? chatCursor : Long.valueOf(since.asLong());
-        long start = unread == null ? 0 : unread;
+        String waitFor = args.path("waitFor").asString("");
+        // where to look for the reply
+        long start = since == null ? 0 : since.asLong();
         if (args.path("action").asString("").equals("send")) {
             if (!args.has("message")) {
                 throw new ToolException("`action: send` needs `message`.");
             }
             ObjectNode message = JSON.createObjectNode().set("message", args.get("message"));
             start = client.call("chat.send", message, CALL_TIMEOUT_MS).path("cursor").asLong();
+        } else if (since == null && !waitFor.isEmpty()) {
+            throw new ToolException("`action: read` needs `since` for `waitFor`, or an old message could match. Pass the "
+                    + "`cursor` of your last `chat`, or the `chatCursor` of `status`.");
         }
-        String waitFor = args.path("waitFor").asString("");
         long timeoutMs = args.path("timeoutMs").asLong(waitFor.isEmpty() ? REPLY_MS : WAIT_FOR_MS);
         long end = System.nanoTime() + timeoutMs * 1_000_000L;
         boolean isFound;
@@ -338,13 +339,12 @@ final class Tools implements McpSyncToolRepository {
             // a reply can have several messages
             Thread.sleep(TICK_MS);
         }
-        ObjectNode params = JSON.createObjectNode().put("since", unread == null ? start : unread);
+        ObjectNode params = JSON.createObjectNode().put("since", since == null ? start : since.asLong());
         if (args.has("limit")) {
             params.set("limit", args.get("limit"));
         }
         JsonNode page = client.call("chat.read", params, CALL_TIMEOUT_MS);
-        chatCursor = page.path("cursor").asLong();
-        ObjectNode result = shorten(page, waitFor, since != null, args.path("formatted").asBoolean(false));
+        ObjectNode result = shorten(page, args.path("formatted").asBoolean(false));
         if (!isFound && !waitFor.isEmpty()) {
             result.put("timedOut", true);
         }
@@ -354,31 +354,33 @@ final class Tools implements McpSyncToolRepository {
     /**
      * Leaves out what is of no use to the AI, which pays for every character.
      */
-    private ObjectNode shorten(JsonNode page, String waitFor, boolean showsAll, boolean isFormatted) {
-        ObjectNode result = page.deepCopy().asObject();
-        ArrayNode messages = result.putArray("messages");
-        int repeated = 0;
-        for (JsonNode message : page.path("messages")) {
-            String text = message.path("text").asString("");
-            if (message.path("kind").asString("").equals("action_bar")) {
-                if (shownActionBars.size() >= MAX_ACTION_BARS) {
-                    shownActionBars.clear();
-                }
-                boolean isNew = shownActionBars.add(text);
-                if (!isNew && !showsAll && (waitFor.isEmpty() || !text.contains(waitFor))) {
-                    repeated++;
-                    continue;
-                }
-            }
-            ObjectNode shown = messages.addObject();
-            shown.set("kind", message.path("kind"));
-            shown.put("text", text);
-            if (isFormatted) {
-                shown.set("formatted", message.path("formatted"));
+    private static ObjectNode shorten(JsonNode page, boolean isFormatted) {
+        JsonNode all = page.path("messages");
+        List<JsonNode> shown = new ArrayList<>();
+        // plugins send the same ones again and again
+        Set<String> actionBars = new HashSet<>();
+        // from the end, so that the last action bar is the one that the player sees
+        for (int i = all.size() - 1; i >= 0; i--) {
+            JsonNode message = all.get(i);
+            if (!message.path("kind").asString("").equals("action_bar")
+                    || actionBars.add(message.path(isFormatted ? "formatted" : "text").asString(""))) {
+                shown.add(message);
             }
         }
-        if (repeated > 0) {
-            result.put("repeated", repeated);
+        Collections.reverse(shown);
+
+        ObjectNode result = page.deepCopy().asObject();
+        ArrayNode messages = result.putArray("messages");
+        for (JsonNode message : shown) {
+            ObjectNode json = messages.addObject();
+            json.set("kind", message.path("kind"));
+            json.set("text", message.path("text"));
+            if (isFormatted) {
+                json.set("formatted", message.path("formatted"));
+            }
+        }
+        if (shown.size() < all.size()) {
+            result.put("repeated", all.size() - shown.size());
         }
         return result;
     }

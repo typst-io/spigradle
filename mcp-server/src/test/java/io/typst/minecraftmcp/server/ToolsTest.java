@@ -37,7 +37,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Timeout(30)
@@ -123,22 +122,50 @@ class ToolsTest {
     }
 
     @Test
-    void chatReturnsTheReplyAndWhatIsUnread() throws Exception {
+    void chatReturnsTheReplyAndWhatCameSince() throws Exception {
         try (FakeGame client = FakeGame.start(dir.resolve("client"))) {
             client.say("old");
-            call("status", Map.of());
+            long start = Game.JSON.readTree(call("status", Map.of())).path("client").path("chatCursor").asLong();
             reply(client, 200, "reply", "second line");
             client.say("before");
             String result = call("chat", Map.of("action", "send", "message", "/a"));
-            assertTrue(result.contains("before") && result.contains("reply") && result.contains("second line"), result);
-            assertFalse(result.contains("old"), result);
+            assertTrue(result.contains("reply") && result.contains("second line") && !result.contains("before"), result);
+            result = call("chat", Map.of("action", "send", "message", "/a", "since", start));
+            assertTrue(result.contains("before") && result.contains("reply") && !result.contains("old"), result);
 
             // the reply to an action is often there before it's read
             client.say("early");
-            result = call("chat", Map.of("action", "read"));
+            result = call("chat", Map.of("action", "read", "since", cursorOf(result)));
             assertTrue(result.contains("early") && !result.contains("reply"), result);
-            assertTrue(call("chat", Map.of("action", "read")).endsWith("\"messages\":[]}"));
-            assertTrue(call("chat", Map.of("action", "read", "since", 0)).contains("old"));
+            assertTrue(call("chat", Map.of("action", "read", "since", cursorOf(result))).endsWith("\"messages\":[]}"));
+
+            assertTrue(call("chat", Map.of("action", "read")).contains("old"));
+            result = call("chat", Map.of("action", "read", "limit", 1));
+            assertTrue(result.contains("early") && !result.contains("second line"), result);
+        }
+    }
+
+    private static long cursorOf(String result) {
+        return Game.JSON.readTree(result).path("cursor").asLong();
+    }
+
+    // an AI tool can share this process between conversations, and MCP has no session to tell them apart
+    @Test
+    void conversationsDoNotHideMessagesFromEachOther() throws Exception {
+        try (FakeGame client = FakeGame.start(dir.resolve("client"))) {
+            client.say("first");
+            client.say("action_bar", "Mana 5");
+            String a = call("chat", Map.of("action", "read"));
+            String b = call("chat", Map.of("action", "read"));
+            assertTrue(a.contains("first") && a.contains("Mana 5"), a);
+            assertEquals(a, b);
+
+            client.say("second");
+            client.say("action_bar", "Mana 5");
+            a = call("chat", Map.of("action", "read", "since", cursorOf(a)));
+            b = call("chat", Map.of("action", "read", "since", cursorOf(b)));
+            assertTrue(a.contains("second") && a.contains("Mana 5") && !a.contains("first"), a);
+            assertEquals(a, b);
         }
     }
 
@@ -147,9 +174,10 @@ class ToolsTest {
         try (FakeGame client = FakeGame.start(dir.resolve("client"))) {
             reply(client, 2000, "late");
             long start = System.nanoTime();
-            assertTrue(call("chat", Map.of("action", "send", "message", "/menu")).endsWith("\"messages\":[]}"));
+            String result = call("chat", Map.of("action", "send", "message", "/menu"));
+            assertTrue(result.endsWith("\"messages\":[]}"), result);
             assertTrue(System.nanoTime() - start < 1_500_000_000L);
-            String result = call("chat", Map.of("action", "read", "timeoutMs", 10_000));
+            result = call("chat", Map.of("action", "read", "since", cursorOf(result), "timeoutMs", 10_000));
             assertTrue(result.contains("late"), result);
         }
     }
@@ -158,7 +186,8 @@ class ToolsTest {
     void chatWaitsForATextWithoutHidingOthers() throws Exception {
         try (FakeGame client = FakeGame.start(dir.resolve("client"))) {
             client.say("done");
-            call("status", Map.of());
+            // it would find the old one
+            assertTrue(call("chat", Map.of("action", "read", "waitFor", "done")).startsWith("ERROR `action: read` needs `since`"));
             reply(client, 0, "checking");
             later(() -> client.say("done"));
             String result = call("chat", Map.of("action", "send", "message", "/a", "waitFor", "done"));
@@ -167,30 +196,31 @@ class ToolsTest {
             reply(client, 0, "not allowed");
             result = call("chat", Map.of("action", "send", "message", "/a", "waitFor", "done", "timeoutMs", 200));
             assertTrue(result.contains("not allowed") && result.endsWith("\"timedOut\":true}"), result);
+
+            later(() -> client.say("done"));
+            result = call("chat", Map.of("action", "read", "since", cursorOf(result), "waitFor", "done"));
+            assertTrue(result.contains("done") && !result.contains("timedOut"), result);
         }
     }
 
     @Test
     void chatIsShort() throws Exception {
         try (FakeGame client = FakeGame.start(dir.resolve("client"))) {
-            call("status", Map.of());
             long start = client.chat.cursor();
             client.say("action_bar", "Mana 5");
             client.say("Hi");
-            assertEquals("{\"cursor\":" + (start + 2) + ",\"messages\":[{\"kind\":\"action_bar\",\"text\":\"Mana 5\"},"
-                    + "{\"kind\":\"system\",\"text\":\"Hi\"}]}", call("chat", Map.of("action", "read")));
-
-            client.say("action_bar", "Mana 5");
             client.say("action_bar", "Mana 4");
+            client.say("action_bar", "Mana 5");
             client.say("Hi");
-            assertEquals("{\"cursor\":" + (start + 5) + ",\"messages\":[{\"kind\":\"action_bar\",\"text\":\"Mana 4\"},"
+            // the player sees the last one
+            assertEquals("{\"cursor\":" + (start + 5) + ",\"messages\":[{\"kind\":\"system\",\"text\":\"Hi\"},"
+                    + "{\"kind\":\"action_bar\",\"text\":\"Mana 4\"},{\"kind\":\"action_bar\",\"text\":\"Mana 5\"},"
                     + "{\"kind\":\"system\",\"text\":\"Hi\"}],\"repeated\":1}", call("chat", Map.of("action", "read")));
 
-            client.say("action_bar", "Mana 4");
-            String result = call("chat", Map.of("action", "read", "waitFor", "Mana"));
-            assertTrue(result.contains("Mana 4") && !result.contains("repeated"), result);
+            String result = call("chat", Map.of("action", "read", "since", start + 2, "waitFor", "Mana"));
+            assertTrue(result.contains("Mana 5") && !result.contains("repeated"), result);
             result = call("chat", Map.of("action", "read", "since", start, "formatted", true));
-            assertEquals(6, result.split("§a", -1).length - 1, result);
+            assertEquals(4, result.split("§a", -1).length - 1, result);
         }
     }
 

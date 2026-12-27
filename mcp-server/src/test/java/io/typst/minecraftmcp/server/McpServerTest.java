@@ -235,9 +235,12 @@ class McpServerTest {
 
             client.say("before");
             JsonNode replies = json(mcp, "chat", Map.of("action", "send", "message", "안녕 🎉"));
-            assertEquals("before", replies.path("messages").path(0).path("text").asString(""));
-            assertEquals("안녕 🎉", replies.path("messages").path(1).path("text").asString(""));
-            assertTrue(json(mcp, "chat", Map.of("action", "read")).path("messages").isEmpty());
+            assertEquals(1, replies.path("messages").size());
+            assertEquals("안녕 🎉", replies.path("messages").path(0).path("text").asString(""));
+            assertTrue(json(mcp, "chat", Map.of("action", "read", "since", replies.path("cursor").asString("")))
+                    .path("messages").isEmpty());
+            assertEquals("before", json(mcp, "chat", Map.of("action", "read"))
+                    .path("messages").path(0).path("text").asString(""));
             assertEquals(1, json(mcp, "chat", Map.of("action", "read", "since", 0, "limit", 1)).path("messages").size());
 
             assertFalse(json(mcp, "gui_read", Map.of()).path("open").asBoolean(true));

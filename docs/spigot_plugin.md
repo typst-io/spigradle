@@ -547,6 +547,8 @@ update Spigradle or clean the debug server:
   `JavaLanguageVersion.of(25)`
 - `execute_java` needs the server to run with a JDK, not a JRE
 - `java` 17 or higher in `PATH`, which the AI tool runs the MCP server with
+- An AI tool that supports the version `2026-07-28` of MCP: Claude Code 2.1.292 or higher, or Codex 0.173.0 or higher.
+  Antigravity works too, tested with 1.6.4 of its CLI
 
 > **Warning:** The AI can run any code in the debug server. The plugin and the mod only answer programs on your computer
 > that can read `.gradle/spigradle-debug/`. Don't copy `paper-mcp.jar` to another server.
@@ -590,6 +592,8 @@ tasks.setupMcp {
 - **The AI doesn't see the tools:** Restart the AI tool in the root project, and approve the `minecraft` MCP server.
   Codex reads the file only if you trust the project. Antigravity doesn't read it in an editor that is connected with
   `agy acp`
+- **`Unsupported protocol version`:** Update the AI tool, it uses an older version of MCP, see the requirements. In Claude
+  Code, also remove `MCP_PROTOCOL_NEGOTIATION=legacy` and `MCP_SDK_GENERATION=v1` if you have set them
 - **`UnsupportedClassVersionError` of `paper-mcp.jar`:** The debug server runs with a version of Java older than 25, see
   the requirements
 - **`paper-mcp.jar` can't be written:** Stop the debug server, which uses it, and run `setupMcp` again
