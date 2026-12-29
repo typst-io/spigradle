@@ -16,6 +16,7 @@
 
 package io.typst.spigradle.nukkit
 
+import io.typst.spigradle.SpigradleBasePlugin
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.ExtensionAware
@@ -23,6 +24,9 @@ import org.gradle.kotlin.dsl.create
 
 /**
  * The Nukkit base plugin that provides:
+ *
+ * Applies plugins:
+ * - io.typst.spigradle.base([SpigradleBasePlugin]): the `spigradle` extension, which has the defaults for this platform
  *
  * Extensions (configuration blocks, NOT tasks):
  * - nukkit([NukkitExtension]): extension for the Nukkit environment
@@ -35,6 +39,7 @@ class NukkitBasePlugin : Plugin<Project> {
     }
 
     override fun apply(project: Project) {
+        project.pluginManager.apply(SpigradleBasePlugin::class.java)
         // register nukkit extension
         project.extensions.create(PLATFORM_NAME, NukkitExtension::class)
         // register repo ext

@@ -21,18 +21,18 @@ import org.gradle.api.provider.Provider
 
 internal data class PlatformPluginSpec(
     val platformName: String,
-    val pluginDescriptionFileName: String,
-    val pluginDescriptionProperties: List<PluginDescriptionProperty>,
+    val pluginDescriptorFileName: String,
+    val pluginDescriptorProperties: List<PluginDescriptorProperty>,
 ) {
-    val generateDescriptionTaskName: String get() = "generate${platformName.asCamelCase(true)}PluginDescription"
+    val generateDescriptorTaskName: String get() = "generate${platformName.asCamelCase(true)}PluginDescriptor"
     val detectEntrypointsTaskName: String get() = "detect${platformName.asCamelCase(true)}Entrypoints"
 
     internal fun createModuleRegistrationContext(
         project: Project,
-        descriptionProvider: Provider<Map<String, Any?>>,
+        descriptorValues: Provider<Map<String, Any?>>,
         lazyMandatory: Map<String, Provider<Boolean>> = emptyMap(),
     ): ModuleRegistrationContext {
-        val pluginDescriptionProperties = pluginDescriptionProperties.map {
+        val pluginDescriptorProperties = pluginDescriptorProperties.map {
             project.provider {
                 val mandatory = lazyMandatory[it.name]?.orNull ?: it.mandatory
                 if (it.isFileFallbackProperty && mandatory) {
@@ -42,11 +42,11 @@ internal data class PlatformPluginSpec(
         }
         return ModuleRegistrationContext(
             platformName,
-            pluginDescriptionFileName,
-            descriptionProvider,
-            pluginDescriptionProperties.sequence(project),
+            pluginDescriptorFileName,
+            descriptorValues,
+            pluginDescriptorProperties.sequence(project),
             detectEntrypointsTaskName,
-            generateDescriptionTaskName,
+            generateDescriptorTaskName,
         )
     }
 }

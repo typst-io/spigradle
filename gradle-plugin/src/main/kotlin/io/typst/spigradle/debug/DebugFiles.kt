@@ -17,6 +17,7 @@
 package io.typst.spigradle.debug
 
 import io.typst.spigradle.core.YamlValue
+import org.gradle.api.GradleException
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -52,9 +53,34 @@ internal fun deleteOtherJars(jar: File, onFailure: (File, IOException) -> Unit) 
 }
 
 /**
+ * Fails if some of [jars] are plugins of the same name: the server would load only one of them.
+ */
+internal fun checkPluginNames(jars: Iterable<File>) {
+    for ((name, sameNames) in jars.groupBy { findPluginName(it) }) {
+        if (name != null && sameNames.size > 1) {
+            throw GradleException(
+                "The debug server can't have several plugins of the same name '$name': ${sameNames.joinToString()}. " +
+                        "Please set another name, e.g. `paper { name = \"...\" }`, which is the name of the project by default."
+            )
+        }
+    }
+}
+
+// what Bukkit allows, all of which can be in the name of a file
+private val PLUGIN_NAME_PATTERN = Regex("[A-Za-z0-9 _.-]+")
+
+/**
+ * The file name of [jar], the plugin of another project, on the debug server.
+ *
+ * It's the name of the plugin, since the jars of `:shop:paper` and `:economy:paper` have the same file name.
+ */
+internal fun findDebugPluginFileName(jar: File): String =
+    findPluginName(jar)?.takeIf { PLUGIN_NAME_PATTERN.matches(it) }?.let { "$it.jar" } ?: jar.name
+
+/**
  * The name in the `plugin.yml` of [jar], or null if it has none that can be read.
  */
-private fun findPluginName(jar: File): String? = try {
+internal fun findPluginName(jar: File): String? = try {
     ZipFile(jar).use { zip ->
         zip.getEntry("plugin.yml")?.let { entry ->
             YamlValue.parse(zip.getInputStream(entry).use { it.readBytes() }.decodeToString()).get("name").value?.toString()

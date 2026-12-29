@@ -23,4 +23,5 @@ internal data class PaperDebugRegistrationContext(
     val ctx: DebugRegistrationContext,
     val depend: Provider<Set<String>>,
     val softDepend: Provider<Set<String>>,
+    val pluginName: Provider<String>,
 )

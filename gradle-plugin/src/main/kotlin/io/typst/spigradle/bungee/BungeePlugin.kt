@@ -17,9 +17,9 @@
 package io.typst.spigradle.bungee
 
 import io.typst.spigradle.PlatformPluginSpec
-import io.typst.spigradle.PluginDescriptionProperty
+import io.typst.spigradle.PluginDescriptorProperty
 import io.typst.spigradle.bungee.BungeeBasePlugin.Companion.PLATFORM_NAME
-import io.typst.spigradle.registerDescGenTask
+import io.typst.spigradle.registerDescriptorGenTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.JavaBasePlugin
@@ -32,7 +32,7 @@ import org.gradle.api.plugins.JavaBasePlugin
  * - io.typst.spigradle.bungee-base([BungeeBasePlugin])
  *
  * Tasks:
- * - generateBungeePluginDescription([io.typst.spigradle.YamlGenerate]) task for the 'bungee.yml' generation.
+ * - generateBungeePluginDescriptor([io.typst.spigradle.YamlGenerate]) task for the 'bungee.yml' generation.
  * - detectBungeeEntrypoints([io.typst.spigradle.SubclassDetection]) task for the main-class detection.
  */
 class BungeePlugin : Plugin<Project> {
@@ -40,11 +40,11 @@ class BungeePlugin : Plugin<Project> {
         internal val spec: PlatformPluginSpec = PlatformPluginSpec(
             PLATFORM_NAME,
             "bungee.yml",
-            listOf(PluginDescriptionProperty("main", "net/md_5/bungee/api/plugin/Plugin", mandatory = true))
+            listOf(PluginDescriptorProperty("main", "net/md_5/bungee/api/plugin/Plugin", mandatory = true))
         )
 
         @JvmStatic
-        val GENERATE_PLUGIN_DESCRIPTION_TASK_NAME: String = spec.generateDescriptionTaskName
+        val GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME: String = spec.generateDescriptorTaskName
 
         @JvmStatic
         val DETECT_ENTRYPOINTS_TASK_NAME: String = spec.detectEntrypointsTaskName
@@ -56,6 +56,6 @@ class BungeePlugin : Plugin<Project> {
 
         val extension = project.extensions.getByType(BungeeExtension::class.java)
         val ctx = spec.createModuleRegistrationContext(project, project.provider { extension.toMap() })
-        registerDescGenTask(project, ctx)
+        registerDescriptorGenTask(project, ctx)
     }
 }

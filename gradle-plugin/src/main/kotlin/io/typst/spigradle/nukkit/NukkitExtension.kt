@@ -16,18 +16,17 @@
 
 package io.typst.spigradle.nukkit
 
-import io.typst.spigradle.asCamelCase
 import io.typst.spigradle.Command
 import io.typst.spigradle.Permission
+import io.typst.spigradle.SpigradleExtension
 import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.Project
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
-import org.gradle.kotlin.dsl.property
 import javax.inject.Inject
 
 /**
- * Nukkit configuration for the 'plugin.yml' description, and debug settings.
+ * Nukkit configuration for the 'plugin.yml' descriptor, and debug settings.
  *
  * Groovy Example:
  * ```groovy
@@ -93,12 +92,9 @@ import javax.inject.Inject
  */
 abstract class NukkitExtension @Inject constructor(private val project: Project) {
     abstract val main: Property<String>
-    val name: Property<String> =
-        project.objects.property<String>().convention(project.provider { project.name.asCamelCase(true) })
-    val version: Property<String> =
-        project.objects.property<String>().convention(project.provider { project.version.toString() })
-    val description: Property<String> =
-        project.objects.property<String>().convention(project.provider { project.description })
+    abstract val name: Property<String>
+    abstract val version: Property<String>
+    abstract val description: Property<String>
     abstract val website: Property<String>
     abstract val authors: ListProperty<String>
     abstract val api: ListProperty<String>
@@ -110,6 +106,16 @@ abstract class NukkitExtension @Inject constructor(private val project: Project)
 
     abstract val commands: NamedDomainObjectContainer<Command>
     abstract val permissions: NamedDomainObjectContainer<Permission>
+
+    init {
+        val shared = project.extensions.getByType(SpigradleExtension::class.java)
+        name.convention(shared.nameOrDefault)
+        version.convention(shared.versionOrDefault)
+        description.convention(shared.descriptionOrDefault)
+        authors.convention(shared.authors)
+        depend.convention(shared.depend)
+        softDepend.convention(shared.softDepend)
+    }
 
     fun toMap(): Map<String, Any?> {
         return mapOf(

@@ -12,12 +12,15 @@ the same servers as before. Only the names in the build scripts change:
 | `io.typst.spigradle.spigot`       | `io.typst.spigradle.paper`       |
 | `io.typst.spigradle.spigot-base`  | `io.typst.spigradle.paper-base`  |
 | `spigot { }`                      | `paper { }`                      |
-| `debugSpigot { }`                 | `debugPaper { }`                 |
+| `debugSpigot { }`                 | `paperRun { }`                   |
 | `spigotRepos { }`                 | `paperRepos { }`                 |
-| `compileOnlySpigot`               | `compileOnlyPaper`               |
+| `compileOnlySpigot`               | `paperLibrary`                   |
 | `spigotLibrariesClasspath`        | `paperLibrariesClasspath`        |
 | `detectSpigotEntrypoints`         | `detectPaperEntrypoints`         |
-| `generateSpigotPluginDescription` | `generatePaperPluginDescription` |
+| `generateSpigotPluginDescription` | `generatePaperPluginDescriptor`  |
+| `debugProjectName`                | `runPaper`                       |
+| `prepareProjectName`              | `preparePaper`                   |
+| `cleanDebugProjectName`           | `cleanPaper`                     |
 
 ```diff
 plugins {
@@ -36,13 +39,34 @@ repositories {
 }
 
 -debugSpigot {
-+debugPaper {
++paperRun {
     version = "1.21.8"
 }
 ```
 
 The debug server stays in `.gradle/spigradle-debug/paper/`. The generated `plugin.yml` is now in
 `build/generated/spigradle/paper/resources` instead of `build/generated/spigradle/spigot/resources`.
+
+The task that starts the debug server has the same name in every project now. If several projects of a build are plugins,
+`./gradlew runPaper` starts the server of the one that has the plugins of all the others. Use the path to start a certain one,
+e.g. `./gradlew :shop:runPaper`.
+
+### The tasks for `bungee.yml` and `plugin.yml` are named after the descriptor
+
+`description` is also an option in these files, so the tasks that generate them have a new name:
+
+| Old (4.x)                         | New (5.x)                        |
+|-----------------------------------|----------------------------------|
+| `generateBungeePluginDescription` | `generateBungeePluginDescriptor` |
+| `generateNukkitPluginDescription` | `generateNukkitPluginDescriptor` |
+
+The constant `GENERATE_PLUGIN_DESCRIPTION_TASK_NAME` of the plugin classes is now `GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME`.
+
+### Plugins of the same build are on the debug server
+
+If `compileOnly` has a project that applies `io.typst.spigradle.paper`, its plugin is put into the debug server too. Before,
+it was searched on SpigotMC if it was in `depend`. Use the new `runPaperOnly` for a plugin that the code doesn't use, see
+[Debug several plugins in one server](paper_plugin.md#debug-several-plugins-in-one-server).
 
 ### The catalog of Spigot is now the one of Paper
 
@@ -77,7 +101,7 @@ debug a server in a container or on another machine, the debugger can't connect 
 network you trust:
 
 ```kotlin
-debugPaper {
+paperRun {
     // replaces the default argument
     jvmArgs = listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005")
 }
@@ -92,6 +116,11 @@ Only builds that import these classes have to change:
 | `io.typst.spigradle.spigot.SpigotExtension`, `SpigotPlugin`, `SpigotBasePlugin`            | `io.typst.spigradle.paper.PaperExtension`, `PaperPlugin`, `PaperBasePlugin` |
 | `io.typst.spigradle.spigot.Command`, `Permission`                                          | `io.typst.spigradle.Command`, `Permission`    |
 | The other classes in `io.typst.spigradle.spigot`                                           | The same names in `io.typst.spigradle.paper`  |
+
+### New Feature: `spigradle { }`
+
+`paper`, `bungee` and `nukkit` take their defaults from it, so the platforms and modules of a build can
+[share the description](multimodule.md#share-the-description-between-platforms).
 
 ### New Feature: `paper-plugin.yml`
 

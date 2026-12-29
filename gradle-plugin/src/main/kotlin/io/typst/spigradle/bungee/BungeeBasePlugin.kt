@@ -16,6 +16,7 @@
 
 package io.typst.spigradle.bungee
 
+import io.typst.spigradle.SpigradleBasePlugin
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.ExtensionAware
@@ -23,6 +24,9 @@ import org.gradle.kotlin.dsl.create
 
 /**
  * The BungeeCord base plugin that provides:
+ *
+ * Applies plugins:
+ * - io.typst.spigradle.base([SpigradleBasePlugin]): the `spigradle` extension, which has the defaults for this platform
  *
  * Extensions (configuration blocks, NOT tasks):
  * - bungee([BungeeExtension]): extension for the BungeeCord environment
@@ -35,6 +39,7 @@ class BungeeBasePlugin : Plugin<Project> {
     }
 
     override fun apply(project: Project) {
+        project.pluginManager.apply(SpigradleBasePlugin::class.java)
         // register bungee ext
         project.extensions.create(PLATFORM_NAME, BungeeExtension::class)
         // register repo ext

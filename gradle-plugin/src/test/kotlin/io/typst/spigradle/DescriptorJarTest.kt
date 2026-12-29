@@ -28,7 +28,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertNotNull
 
 // https://github.com/typst-io/spigradle/issues/119
-class DescriptionJarTest {
+class DescriptorJarTest {
     @TempDir
     lateinit var dir: File
 

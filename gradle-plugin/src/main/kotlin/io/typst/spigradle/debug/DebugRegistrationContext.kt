@@ -42,14 +42,17 @@ internal data class DebugRegistrationContext(
     val downloadTask: TaskProvider<out Task>? = null,
     val extraTasks: Iterable<TaskProvider<out Task>> = emptyList(),
     /** The name of the extension that the user configures, to mention it in messages. */
-    val extensionName: String = "debugPaper",
+    val extensionName: String = "paperRun",
+    /** The other plugins that are put into the server together with [jarFile]. */
+    val debugPlugins: DebugPlugins? = null,
 ) {
     val taskGroupName: String get() = "$platformName debug"
     val downloadTaskName: String get() = "download${platformName.asCamelCase(true)}"
-
-    internal fun getRunDebugTaskName(project: Project): String {
-        return "debug${project.name.asCamelCase(true)}"
-    }
+    val prepareTaskName: String get() = "prepare${platformName.asCamelCase(true)}"
+    val runTaskName: String get() = "run${platformName.asCamelCase(true)}"
+    /** The dependencies that are only for [runTaskName]. */
+    val runOnlyConfigurationName: String get() = "${runTaskName}Only"
+    val cleanTaskName: String get() = "clean${platformName.asCamelCase(true)}"
 
     internal fun getDebugArtifactDir(project: Project): File {
         return File(getPlatformDebugDir(project).asFile, debugArtifactRelativeDir)

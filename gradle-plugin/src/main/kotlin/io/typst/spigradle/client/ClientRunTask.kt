@@ -46,7 +46,7 @@ import kotlin.concurrent.thread
  * Runs the Minecraft client, 26.1 or higher.
  *
  * The task runs until the game is closed; cancelling the build closes the game.
- * It only runs the client: start the debug server with `debug${ProjectName}`, before or after the client.
+ * It only runs the client: start the debug server with `runPaper`, before or after the client.
  *
  * If Spigradle contains the mod `scenario-fabric`, the client joins the server as soon as both are ready, and joins it again
  * when the server is restarted. Otherwise, the player has to join it in the game.

@@ -33,6 +33,7 @@ import org.gradle.api.provider.Provider
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
@@ -77,6 +78,8 @@ import java.util.jar.JarInputStream
  * - Plugin names are sourced from the `depend` and `softDepend` configuration in your plugin.yml
  * - The task validates that downloaded plugins have the correct name in their plugin.yml
  * - Uses the `compileClasspath` configuration to search for plugin JARs
+ * - The plugins that are built in the same build, and those of `runPaperOnly`, are copied by `copyArtifactJar`, so only what they
+ *   depend on is prepared
  */
 // it checks the jars by itself, and Gradle can't read what the plugins of a running server have locked, e.g. a database
 @UntrackedTask(because = "The server and its plugins also write into the output directory")
@@ -109,6 +112,21 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
     abstract val localPluginFiles: ConfigurableFileCollection
 
     /**
+     * The JARs of the other plugins that `copyArtifactJar` copies, e.g. those of `runPaperOnly`.
+     *
+     * They are never prepared, but the plugins that they depend on are.
+     */
+    @get:Classpath
+    abstract val debugPluginFiles: ConfigurableFileCollection
+
+    /**
+     * The name of the plugin of the project. It's never prepared, even if one of [debugPluginFiles] depends on it.
+     */
+    @get:Input
+    @get:Optional
+    abstract val pluginName: Property<String>
+
+    /**
      * The output directory where plugin dependency JARs will be placed.
      *
      * This is typically the `plugins/` directory in the debug server folder
@@ -120,8 +138,16 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
     @TaskAction
     fun prepare() {
         // don't recursively for soft depend?
-        val thePluginNames = pluginNames.get()
         val downloadSoftDepends = downloadSoftDepend.get()
+        fun findDepends(plugin: PreparedPlugin): Set<String> =
+            if (downloadSoftDepends) plugin.depends + plugin.softDepends else plugin.depends
+
+        val debugPlugins = debugPluginFiles.mapNotNull { file ->
+            tryParse(file) { parsePluginDependency(file, local = true) }
+        }
+        // `copyArtifactJar` copies them
+        val copiedPluginNames = debugPlugins.map { it.name }.toSet() + setOfNotNull(pluginName.orNull)
+        val thePluginNames = pluginNames.get() + debugPlugins.flatMap { findDepends(it) } - copiedPluginNames
         if (thePluginNames.isEmpty()) {
             logger.log(LogLevel.LIFECYCLE, "SKIPPED: no dependencies configured")
             return
@@ -150,11 +176,7 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
                 if (dependency != null) {
                     // the jar in the output directory may have another name, which doesn't need one more jar then
                     allPluginDependencies.putIfAbsent(dependency.name, dependency)
-                    val depends = if (downloadSoftDepends) {
-                        dependency.depends + dependency.softDepends
-                    } else dependency.depends
-
-                    allPluginDepends.addAll(depends)
+                    allPluginDepends.addAll(findDepends(dependency) - copiedPluginNames)
                 }
             }
             index++

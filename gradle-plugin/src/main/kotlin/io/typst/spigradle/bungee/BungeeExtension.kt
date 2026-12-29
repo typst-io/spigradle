@@ -16,15 +16,14 @@
 
 package io.typst.spigradle.bungee
 
-import io.typst.spigradle.asCamelCase
+import io.typst.spigradle.SpigradleExtension
 import org.gradle.api.Project
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
-import org.gradle.kotlin.dsl.property
 import javax.inject.Inject
 
 /**
- * Bungeecord configuration for the 'plugin.yml' description, and debug settings.
+ * Bungeecord configuration for the 'bungee.yml' descriptor, and debug settings.
  *
  * Groovy Example:
  * ```groovy
@@ -46,16 +45,22 @@ import javax.inject.Inject
  */
 abstract class BungeeExtension @Inject constructor(project: Project) {
     abstract val main: Property<String>
-    val name: Property<String> =
-        project.objects.property<String>()
-            .convention(project.provider { project.name.asCamelCase(true) })
-    val version: Property<String> =
-        project.objects.property<String>().convention(project.provider { project.version.toString() })
-    val description: Property<String> =
-        project.objects.property<String>().convention(project.provider { project.description })
+    abstract val name: Property<String>
+    abstract val version: Property<String>
+    abstract val description: Property<String>
     abstract val author: Property<String>
     abstract val depend: ListProperty<String>
     abstract val softDepend: ListProperty<String>
+
+    init {
+        val shared = project.extensions.getByType(SpigradleExtension::class.java)
+        name.convention(shared.nameOrDefault)
+        version.convention(shared.versionOrDefault)
+        description.convention(shared.descriptionOrDefault)
+        author.convention(shared.authors.map { authors -> authors.joinToString(", ").ifEmpty { null } })
+        depend.convention(shared.depend)
+        softDepend.convention(shared.softDepend)
+    }
 
     fun toMap(): Map<String, Any> {
         return listOf(

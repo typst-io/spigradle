@@ -172,16 +172,16 @@ object SpigradleProjectTemplate {
                 }
                 if (kotlin) {
                     appendLine("    // Paper downloads plugin.yml 'libraries' at startup, so the Kotlin runtime is not shaded.")
-                    appendLine("    compileOnlyPaper(\"org.jetbrains.kotlin:kotlin-stdlib:${model.kotlinVersion}\")")
+                    appendLine("    paperLibrary(\"org.jetbrains.kotlin:kotlin-stdlib:${model.kotlinVersion}\")")
                 }
                 for ((library, version) in model.libraries.toSortedMap()) {
                     if (kotlin) {
                         for (alias in kotlinLibraryAliases(library)) {
-                            appendLine("    compileOnlyPaper($alias)")
+                            appendLine("    paperLibrary($alias)")
                         }
                     } else if (!library.kotlinOnly) {
                         for (artifact in library.artifacts(model.language)) {
-                            appendLine("    compileOnlyPaper(\"io.typst:$artifact:$version\")")
+                            appendLine("    paperLibrary(\"io.typst:$artifact:$version\")")
                         }
                     }
                 }
@@ -228,7 +228,7 @@ object SpigradleProjectTemplate {
 
         if (model.platform == Platform.PAPER && model.debugServer) {
             appendLine()
-            appendLine("debugPaper { // configures the debug${toCamel(model.artifactId)} task and Run/Debug configurations")
+            appendLine("paperRun { // configures the runPaper task and Run/Debug configurations")
             appendLine("    version = \"${kt(model.platformVersion)}\"")
             appendLine("    eula = ${model.acceptEula} // https://aka.ms/MinecraftEULA")
             appendLine("}")
@@ -261,7 +261,7 @@ object SpigradleProjectTemplate {
             Platform.BUNGEECORD -> "bungee"
             Platform.NUKKIT -> "nukkit"
         }
-        appendLine("$extension { // generates ${model.platform.descriptionFile}; 'main' is detected automatically")
+        appendLine("$extension { // generates ${model.platform.descriptorFile}; 'main' is detected automatically")
         when (model.platform) {
             Platform.PAPER -> if (model.apiVersion.isNotBlank()) appendLine("    apiVersion = \"${kt(model.apiVersion)}\"")
             Platform.NUKKIT -> if (model.apiVersion.isNotBlank()) appendLine("    api = listOf(\"${kt(model.apiVersion)}\")")

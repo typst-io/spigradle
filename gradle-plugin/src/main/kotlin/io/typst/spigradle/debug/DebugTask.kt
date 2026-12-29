@@ -173,8 +173,8 @@ internal object DebugTask {
     /**
      * Registers debug-related tasks and IntelliJ IDEA run configurations.
      *
-     * **Important:** There is NO task named `debugPaper`. The `debugPaper { }` block in build files
-     * is a configuration extension ([DebugExtension]). The actual debug task is named `debug${ProjectName}`.
+     * **Important:** There is NO task named `paperRun`. The `paperRun { }` block in build files
+     * is a configuration extension ([DebugExtension]). The task that starts the server is `run${PlatformName}`.
      *
      * ## Tasks Created
      *
@@ -182,10 +182,10 @@ internal object DebugTask {
      *   - Downloads or copies the platform server JAR
      *
      * - **`copyArtifactJar`** - [Copy]
-     *   - Copies your plugin JAR to the debug server's plugins folder
+     *   - Copies your plugin JAR, and the other plugins of [DebugPluginConfigurations], to the debug server's plugins folder
      *
-     * - **`cleanDebug${ProjectName}`** - [Delete]
-     *   - Cleans the project-specific debug folder at `.gradle/spigradle-debug/${platform}`
+     * - **`clean${PlatformName}`** - [Delete]
+     *   - Deletes the whole debug server, including its worlds, at `.gradle/spigradle-debug/${platform}`
      *
      * - **`cleanCache${PlatformName}`** - [Delete]
      *   - Cleans the global JAR cache at `$GRADLE_USER_HOME/spigradle-debug-jars/`
@@ -193,13 +193,13 @@ internal object DebugTask {
      * - **`createJavaDebugScript`** - [CreateJavaDebugScriptTask]
      *   - Generates platform-specific starter scripts (starter.bat/starter)
      *
-     *   **`prepare${ProjectName}`** - [Task]
+     * - **`prepare${PlatformName}`** - [Task]
      *   - A lifecycle task to prepare debugs
      *   - **Dependencies:** `download${PlatformName}`, `copyArtifactJar`, `createJavaDebugScript`
      *
-     * - **`debug${ProjectName}`** - [Task]
-     *   - Main debug task that orchestrates the debug workflow
-     *   - **Dependencies:** `prepare${ProjectName}`
+     * - **`run${PlatformName}`** - [Task]
+     *   - Starts the debug server, after the tasks above
+     *   - **Dependencies:** `prepare${PlatformName}`
      *
      * ## IntelliJ IDEA Run Configurations
      *
@@ -210,7 +210,7 @@ internal object DebugTask {
      * **Purpose:** Attach debugger to an already-running server (lightweight)
      *
      * **Recommended workflow:**
-     * 1. Run `debug${ProjectName}` task in a terminal or IntelliJ's "Run Gradle Task" window
+     * 1. Run the `run${PlatformName}` task in a terminal or IntelliJ's "Run Gradle Task" window
      * 2. Server starts in a new terminal window with remote debugging enabled (port 5005 by default)
      * 3. Click the "Debug" button on the `Debug${ProjectName}` configuration to attach the debugger
      *
@@ -224,7 +224,7 @@ internal object DebugTask {
      * **Configuration:**
      * - Transport: Socket
      * - Host: `localhost`
-     * - Port: Value from `debugPaper.jvmDebugPort` (default: 5005)
+     * - Port: Value from `paperRun.jvmDebugPort` (default: 5005)
      *
      * ### 2. `Run${ProjectName}` - JarApplication Run Configuration
      *
@@ -242,8 +242,8 @@ internal object DebugTask {
      * **Configuration:**
      * - JAR Path: Downloaded server JAR
      * - Working Directory: Debug server directory
-     * - JVM Args: Configured via `debugPaper.jvmArgs`
-     * - Program Args: Configured via `debugPaper.programArgs`
+     * - JVM Args: Configured via `paperRun.jvmArgs`
+     * - Program Args: Configured via `paperRun.programArgs`
      * - Before Run: Automatically executes download, copy, and script creation tasks
      *
      * @param project The Gradle project
@@ -266,7 +266,7 @@ internal object DebugTask {
         project.pluginManager.withPlugin("java") {
             project.tasks.register("copyArtifactJar", Copy::class.java) {
                 group = ctx.taskGroupName
-                description = "Copies the jar of the project into the plugins folder of the debug server"
+                description = "Copies the jars of the project and of the other plugins into the plugins folder of the debug server"
                 // Gradle can't read what the plugins of a running server have locked, e.g. a database
                 doNotTrackState("The server and its plugins also write into the output directory")
 
@@ -274,12 +274,27 @@ internal object DebugTask {
                 val jarFile = ctx.jarFile
                 val pluginsDir = ctx.getDebugArtifactDir(project)
                 from(jarFile)
+                // a script shared by all of the projects may declare the project itself too
+                val debugPlugins = (ctx.debugPlugins?.files ?: project.files()).minus(project.files(jarFile))
+                from(debugPlugins) {
+                    eachFile { name = findDebugPluginFileName(file) }
+                }
                 dependsOn(project.tasks.named("assemble"))
                 into(pluginsDir)
 
                 val eulaTxt = ctx.getPlatformDebugDir(project).file("eula.txt").asFile
                 val eula = ctx.eula
+                val misplacedProjects = ctx.debugPlugins?.misplacedProjects
+                val runOnlyName = ctx.runOnlyConfigurationName
                 doFirst {
+                    val misplaced = misplacedProjects?.orNull.orEmpty()
+                    if (misplaced.isNotEmpty()) {
+                        logger.warn(
+                            "[Spigradle] The debug server ignores the plugins in runtimeOnly, and shadowJar puts them into the jar " +
+                                    "of this plugin. Use $runOnlyName instead for ${misplaced.joinToString()}."
+                        )
+                    }
+                    checkPluginNames(listOf(jarFile.get().asFile) + debugPlugins)
                     if (eula != null && !isEulaAccepted(eulaTxt)) {
                         if (!eula.get()) {
                             throw GradleException("Please set 'eula.set(true)' in the debug extension!")
@@ -289,16 +304,18 @@ internal object DebugTask {
                     }
                 }
                 doLast {
-                    deleteOtherJars(pluginsDir.resolve(jarFile.get().asFile.name)) { jar, e ->
-                        logger.warn("Couldn't delete $jar, which is the same plugin. Is the server running? $e")
+                    for (name in listOf(jarFile.get().asFile.name) + debugPlugins.map { findDebugPluginFileName(it) }) {
+                        deleteOtherJars(pluginsDir.resolve(name)) { jar, e ->
+                            logger.warn("Couldn't delete $jar, which is the same plugin. Is the server running? $e")
+                        }
                     }
                 }
             }
         }
         val jar = ctx.getDownloadOutputFile(project)
-        project.tasks.register("cleanDebug${project.name.asCamelCase(true)}", Delete::class.java) {
+        project.tasks.register(ctx.cleanTaskName, Delete::class.java) {
             group = ctx.taskGroupName
-            description = "Clean the debug folder of the project: \$PROJECT_HOME/.gradle/spigradle-debug/\$platform"
+            description = "Deletes the whole debug server of the project, including its worlds: \$PROJECT_HOME/.gradle/spigradle-debug/\$platform"
 
             delete(ctx.getPlatformDebugDir(project))
         }
@@ -325,7 +342,7 @@ internal object DebugTask {
             debugTasks += download
         }
         debugTasks += listOf(copyArtifact, createJavaDebugScriptTask) + ctx.extraTasks
-        val prepareTask = project.tasks.register("prepare${project.name.asCamelCase(true)}") {
+        val prepareTask = project.tasks.register(ctx.prepareTaskName) {
             group = ctx.taskGroupName
             description = "A lifecycle task to prepare debugs"
 
@@ -374,7 +391,7 @@ internal object DebugTask {
                 }
             }
         }
-        return project.tasks.register(ctx.getRunDebugTaskName(project)) {
+        return project.tasks.register(ctx.runTaskName) {
             group = ctx.taskGroupName
             description = "Starts the debug server with the plugin in a new terminal"
             val projectName = project.name

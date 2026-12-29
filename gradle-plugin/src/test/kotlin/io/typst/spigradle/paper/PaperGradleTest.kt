@@ -22,16 +22,16 @@ import kotlin.test.Test
 class PaperGradleTest {
     @Test
     fun kotlin() {
-        testGradleTaskWithResource("/paper/kotlin", PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME)
+        testGradleTaskWithResource("/paper/kotlin", PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME)
     }
 
     @Test
     fun groovy() {
-        testGradleTaskWithResource("/paper/groovy", PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME)
+        testGradleTaskWithResource("/paper/groovy", PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME)
     }
 
     @Test
     fun shadowLibraries() {
-        testGradleTaskWithResource("/paper/shadowLibraries", PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME)
+        testGradleTaskWithResource("/paper/shadowLibraries", PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME)
     }
 }

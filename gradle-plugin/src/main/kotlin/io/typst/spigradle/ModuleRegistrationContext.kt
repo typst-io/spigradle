@@ -21,14 +21,14 @@ import org.gradle.api.provider.Provider
 
 internal data class ModuleRegistrationContext(
     val platformName: String,
-    val descFileName: String,
-    val descriptionProperties: Provider<Map<String, Any?>>,
-    val pluginDescriptionProperties: Provider<List<PluginDescriptionProperty>>,
+    val descriptorFileName: String,
+    val descriptorValues: Provider<Map<String, Any?>>,
+    val pluginDescriptorProperties: Provider<List<PluginDescriptorProperty>>,
     val detectEntrypointsTaskName: String,
-    val generateDescriptionTaskName: String,
+    val generateDescriptorTaskName: String,
 ) {
     fun getOutputFileBySuperclass(): Provider<Map<String, RegularFile>> {
-        return pluginDescriptionProperties.map {
+        return pluginDescriptorProperties.map {
             it.mapNotNull { prop ->
                 val file = prop.valueFallbackFile
                 if (file != null) {
@@ -39,7 +39,7 @@ internal data class ModuleRegistrationContext(
     }
 
     fun getFileFallbackProperties(): Provider<Map<String, RegularFile>> {
-        return pluginDescriptionProperties.map { properties ->
+        return pluginDescriptorProperties.map { properties ->
             properties
                 .mapNotNull {
                     if (it.valueFallbackFile != null) {
@@ -53,7 +53,7 @@ internal data class ModuleRegistrationContext(
     }
 
     fun getDetectionOutputFiles(): Provider<List<RegularFile>> {
-        return pluginDescriptionProperties.map { properties ->
+        return pluginDescriptorProperties.map { properties ->
             properties.mapNotNull { it.valueFallbackFile }
         }
     }

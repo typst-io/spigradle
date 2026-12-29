@@ -82,7 +82,7 @@ class GradleFunctionalTest {
 
     @Test
     fun `main detection task incremental`() {
-        val superclass = PaperPlugin.spec.pluginDescriptionProperties.first().superclass
+        val superclass = PaperPlugin.spec.pluginDescriptorProperties.first().superclass
         buildFile.writeText(
             """
             plugins {
@@ -138,7 +138,7 @@ class GradleFunctionalTest {
 
     @Test
     fun `main detection task update`() {
-        val superclass = PaperPlugin.spec.pluginDescriptionProperties.first().superclass
+        val superclass = PaperPlugin.spec.pluginDescriptorProperties.first().superclass
         buildFile.writeText(
             """
             plugins {
@@ -305,7 +305,7 @@ class GradleFunctionalTest {
             description 'My awesome plugin'
             version '3.2.1'
             paper.main = 'AwesomePlugin'
-            ${PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME} { doLast {
+            ${PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME} { doLast {
                 [
                     "main": "AwesomePlugin",
                     "version": project.version,
@@ -314,10 +314,10 @@ class GradleFunctionalTest {
             } }
         """.trimIndent()
         )
-        val result = createGradleRunner().withArguments(PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME).build()
+        val result = createGradleRunner().withArguments(PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME).build()
         assertEquals(
             TaskOutcome.SUCCESS,
-            result.task(":${PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
+            result.task(":${PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME}")?.outcome
         )
     }
 
@@ -335,10 +335,10 @@ class GradleFunctionalTest {
         """.trimIndent()
         )
         val result =
-            createGradleRunner().withArguments(BungeePlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME, "-s").build()
+            createGradleRunner().withArguments(BungeePlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME, "-s").build()
         assertEquals(
             TaskOutcome.SUCCESS,
-            result.task(":${BungeePlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
+            result.task(":${BungeePlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME}")?.outcome
         )
         assertEquals(
             """
@@ -363,10 +363,10 @@ class GradleFunctionalTest {
         """.trimIndent()
         )
         val result =
-            createGradleRunner().withArguments(NukkitPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME, "-s").build()
+            createGradleRunner().withArguments(NukkitPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME, "-s").build()
         assertEquals(
             TaskOutcome.SUCCESS,
-            result.task(":${NukkitPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
+            result.task(":${NukkitPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME}")?.outcome
         )
         assertEquals(
             """
@@ -403,12 +403,12 @@ class GradleFunctionalTest {
                 compileOnly("${BungeeDependencies.BUNGEECORD_API.dependency.toGAV()}")
             }
             
-            ${PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME} {
+            ${PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME} {
                 doLast {
                     assert readProperties()["main"] == "Main"
                 }
             }
-            ${BungeePlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME} {
+            ${BungeePlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME} {
                 doLast {
                     assert readProperties()["main"] == "MainB"
                 }
@@ -431,17 +431,17 @@ class GradleFunctionalTest {
         )
         val result =
             createGradleRunner().withArguments(
-                PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME,
-                BungeePlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME,
+                PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME,
+                BungeePlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME,
                 "-i"
             ).build()
         assertEquals(
             TaskOutcome.SUCCESS,
-            result.task(":${PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
+            result.task(":${PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME}")?.outcome
         )
         assertEquals(
             TaskOutcome.SUCCESS,
-            result.task(":${BungeePlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
+            result.task(":${BungeePlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME}")?.outcome
         )
     }
 

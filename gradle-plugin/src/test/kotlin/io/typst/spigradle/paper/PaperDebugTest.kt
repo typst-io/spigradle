@@ -22,6 +22,6 @@ import org.junit.jupiter.api.Test
 class PaperDebugTest {
     @Test
     fun debug() {
-        testGradleTaskWithResource("/paper/groovy", "debugSpigradleTestKotlin", "debugSpigradleTestKotlin")
+        testGradleTaskWithResource("/paper/groovy", "runPaper", "runPaper")
     }
 }

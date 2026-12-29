@@ -48,7 +48,7 @@ class DebugServerFilesTest {
             paper {
                 main = 'Main'
             }
-            debugPaper {
+            paperRun {
                 version = '1.20.1' // needs only Java 17
                 eula = providers.gradleProperty('eula').getOrElse('true').toBoolean()
             }

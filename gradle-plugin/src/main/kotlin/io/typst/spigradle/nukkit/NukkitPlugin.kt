@@ -17,9 +17,9 @@
 package io.typst.spigradle.nukkit
 
 import io.typst.spigradle.PlatformPluginSpec
-import io.typst.spigradle.PluginDescriptionProperty
+import io.typst.spigradle.PluginDescriptorProperty
 import io.typst.spigradle.nukkit.NukkitBasePlugin.Companion.PLATFORM_NAME
-import io.typst.spigradle.registerDescGenTask
+import io.typst.spigradle.registerDescriptorGenTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.JavaBasePlugin
@@ -32,7 +32,7 @@ import org.gradle.api.plugins.JavaBasePlugin
  * - io.typst.spigradle.nukkit-base([NukkitBasePlugin])
  *
  * Tasks:
- * - generateNukkitPluginDescription([io.typst.spigradle.YamlGenerate]) task for the 'plugin.yml' generation.
+ * - generateNukkitPluginDescriptor([io.typst.spigradle.YamlGenerate]) task for the 'plugin.yml' generation.
  * - detectNukkitEntrypoints([io.typst.spigradle.SubclassDetection]) task for the main-class detection.
  */
 class NukkitPlugin : Plugin<Project> {
@@ -41,12 +41,12 @@ class NukkitPlugin : Plugin<Project> {
             PLATFORM_NAME,
             "plugin.yml",
             listOf(
-                PluginDescriptionProperty("main", "cn/nukkit/plugin/PluginBase", mandatory = true)
+                PluginDescriptorProperty("main", "cn/nukkit/plugin/PluginBase", mandatory = true)
             ),
         )
 
         @JvmStatic
-        val GENERATE_PLUGIN_DESCRIPTION_TASK_NAME: String = spec.generateDescriptionTaskName
+        val GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME: String = spec.generateDescriptorTaskName
 
         @JvmStatic
         val DETECT_ENTRYPOINTS_TASK_NAME: String = spec.detectEntrypointsTaskName
@@ -58,6 +58,6 @@ class NukkitPlugin : Plugin<Project> {
 
         val extension = project.extensions.getByType(NukkitExtension::class.java)
         val ctx = spec.createModuleRegistrationContext(project, project.provider { extension.toMap() })
-        registerDescGenTask(project, ctx)
+        registerDescriptorGenTask(project, ctx)
     }
 }

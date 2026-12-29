@@ -42,17 +42,17 @@ class ClientGradleTest {
             paper {
                 main = 'demo.Main'
             }
-            debugPaper {
+            paperRun {
                 version.set('26.1.2')
                 eula.set(true)
                 client {
                     hidden = true
                     jvmArgs.add('-Xmx3G')
                     // Java 25 may not be installed
-                    javaHome = debugPaper.javaHome
+                    javaHome = paperRun.javaHome
                 }
             }
-            def client = debugPaper.client
+            def client = paperRun.client
             tasks.register('printClient') {
                 def values = provider {
                     [client.version, client.hidden, client.jvmArgs].collect { it.get() }.join(' ')
@@ -60,7 +60,7 @@ class ClientGradleTest {
                 doLast { println(values.get()) }
             }
             // replace what needs the network, the real server or the real game
-            ['downloadClient', 'downloadPaper', 'preparePluginDependencies', 'debugMain', 'runClient'].each { name ->
+            ['downloadClient', 'downloadPaper', 'preparePluginDependencies', 'runPaper', 'runClient'].each { name ->
                 tasks.named(name) {
                     actions = []
                     doLast { println("ran " + name) }

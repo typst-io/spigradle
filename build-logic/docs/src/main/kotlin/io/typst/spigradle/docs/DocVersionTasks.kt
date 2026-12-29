@@ -65,7 +65,7 @@ abstract class DocVersionsTask : DefaultTask() {
             properties.getProperty(name) ?: throw GradleException("${propertiesFile.get()} has no $name")
         val catalogs = listOf("paper", "bungee", "nukkit", "common")
             .map { DocVersion.ofModule("io.typst:$it-catalog", read("catalog.$it.version")) }
-        val plugins = listOf("paper", "bungee", "nukkit")
+        val plugins = listOf("base", "paper", "bungee", "nukkit")
             .map { DocVersion.ofPlugin("io.typst.spigradle.$it", read("spigradle.version")) }
         return DocVersions(
             catalogs + plugins + listOf(

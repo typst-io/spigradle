@@ -18,7 +18,9 @@ package io.typst.spigradle.paper
 
 import io.typst.spigradle.client.ClientTask
 import io.typst.spigradle.debug.DebugExtension
+import io.typst.spigradle.debug.DebugPluginConfigurations
 import io.typst.spigradle.debug.DebugTask
+import io.typst.spigradle.debug.SingleRun
 import io.typst.spigradle.paper.PaperDownloadTask
 import io.typst.spigradle.paper.PluginDependencyPrepareTask
 import io.typst.spigradle.paper.PaperPlugin.Companion.getMinecraftMinimumJavaVersion
@@ -42,6 +44,7 @@ internal object PaperDebugTask {
             outputFile.set(ctx.getDownloadOutputFile(project))
             offline.set(project.gradle.startParameter.isOffline)
         }
+        val debugPlugins = DebugPluginConfigurations.register(project, ctx)
         val preparePluginDependencies =
             project.tasks.register("preparePluginDependencies", PluginDependencyPrepareTask::class.java) {
                 group = ctx.taskGroupName
@@ -52,6 +55,8 @@ internal object PaperDebugTask {
                     } else paperCtx.depend.orNull ?: emptySet()
                 })
                 downloadSoftDepend.set(paperDebugExt.downloadSoftDepend)
+                pluginName.set(paperCtx.pluginName)
+                debugPluginFiles.from(debugPlugins.files)
                 outputDir.set(ctx.getDebugArtifactDir(project))
                 // don't capture the extension in doFirst, only what it needs
                 val minecraftVersion = paperDebugExt.version
@@ -87,7 +92,13 @@ internal object PaperDebugTask {
             }
         DebugTask.register(
             project,
-            ctx.copy(downloadTask = downloadPaper, extraTasks = listOf(preparePluginDependencies))
+            ctx.copy(
+                downloadTask = downloadPaper,
+                extraTasks = listOf(preparePluginDependencies),
+                debugPlugins = debugPlugins,
+            )
         )
+        // the client joins the server of its project
+        SingleRun.register(project, listOf(ctx.runTaskName, ClientTask.RUN_TASK_NAME), debugPlugins.projects)
     }
 }

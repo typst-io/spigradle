@@ -30,15 +30,16 @@ import javax.inject.Inject
 /**
  * Configuration extension for the Paper debug system.
  *
- * **Important:** `debugPaper` is a configuration extension block, NOT a Gradle task.
- * The actual task that runs the debug server is named `debug${ProjectName}` (e.g., `debugMyPlugin`).
+ * **Important:** `paperRun` is a configuration extension block, NOT a Gradle task.
+ * The task that runs the debug server is `runPaper`. If several projects have it, only one server is started, with the
+ * extension of its project.
  *
  * This extension allows you to configure the local Paper server used for debugging
  * your plugin. It controls server download, EULA acceptance, JVM settings, and debug options.
  *
  * **Example usage:**
  * ```groovy
- * debugPaper {
+ * paperRun {
  *     version.set("1.21.8")
  *     eula.set(true)
  *     jvmDebugPort.set(5005)
@@ -49,7 +50,7 @@ import javax.inject.Inject
  *
  * **Running the debug server:**
  * ```bash
- * ./gradlew debugMyPlugin  // NOT debugPaper!
+ * ./gradlew runPaper
  * ```
  *
  * **Note:** To add custom arguments while keeping defaults (Gradle 8.7+):
@@ -236,14 +237,14 @@ abstract class DebugExtension @Inject constructor(project: Project) {
      *
      * **Example with paperweight-userdev:**
      * ```kotlin
-     * debugPaper {
+     * paperRun {
      *     jarFile = tasks.reobfJar.flatMap { it.outputJar }
      * }
      * ```
      *
      * **Example with Shadow plugin:**
      * ```kotlin
-     * debugPaper {
+     * paperRun {
      *     jarFile = tasks.shadowJar.flatMap { it.archiveFile }
      * }
      * ```

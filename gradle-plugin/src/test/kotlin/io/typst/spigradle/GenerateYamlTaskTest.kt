@@ -1,8 +1,8 @@
 package io.typst.spigradle
 
+import io.typst.spigradle.paper.PaperBasePlugin
 import io.typst.spigradle.paper.PaperExtension
 import io.typst.spigradle.paper.PaperPlugin
-import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.support.normaliseLineSeparators
 import org.gradle.testfixtures.ProjectBuilder
@@ -35,12 +35,13 @@ class GenerateYamlTaskTest {
 
     @Test
     fun `simple serialization`() {
-        val extension = project.extensions.create<PaperExtension>("paper", project).apply {
+        project.pluginManager.apply(PaperBasePlugin::class.java)
+        val extension = project.extensions.getByType(PaperExtension::class.java).apply {
             main.set("SpigradleMain")
         }
         val ctx = PaperPlugin.createModuleRegistrationContext(project)
         yamlTask.apply {
-            setDescriptionProperties(ctx)
+            setDescriptorProperties(ctx)
             outputFiles.from(file)
             generate()
         }
@@ -53,7 +54,8 @@ class GenerateYamlTaskTest {
 
     @Test
     fun `detail serialization`() {
-        val ext = project.extensions.create<PaperExtension>("paper", project).apply {
+        project.pluginManager.apply(PaperBasePlugin::class.java)
+        val ext = project.extensions.getByType(PaperExtension::class.java).apply {
             main.set("io.typst.spigradle.Main")
             name.set("Spigradle")
             version.set("1.1")
@@ -95,7 +97,7 @@ class GenerateYamlTaskTest {
         val ctx = PaperPlugin.createModuleRegistrationContext(project)
         yamlTask.apply {
             outputFiles.from(file)
-            setDescriptionProperties(ctx)
+            setDescriptorProperties(ctx)
             generate()
         }
         val expected =

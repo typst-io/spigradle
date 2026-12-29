@@ -18,7 +18,7 @@ package io.typst.spigradle.paper
 
 import io.typst.spigradle.Command
 import io.typst.spigradle.Permission
-import io.typst.spigradle.asCamelCase
+import io.typst.spigradle.SpigradleExtension
 import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.Project
 import org.gradle.api.provider.ListProperty
@@ -26,7 +26,7 @@ import org.gradle.api.provider.Property
 import javax.inject.Inject
 
 /**
- * Paper configuration for the `plugin.yml` description, and for `paper-plugin.yml` if any of its options is set.
+ * Paper configuration for the `plugin.yml` descriptor, and for `paper-plugin.yml` if any of its options is set.
  *
  * `plugin.yml` is always generated. `paper-plugin.yml` is generated too as soon as one of the options that only it has is
  * set: [bootstrapper], [loader], [bootstrapDependencies], [serverDependencies], [enableBootstrapper] or [enableLoader].
@@ -285,9 +285,13 @@ abstract class PaperExtension @Inject constructor(private val project: Project) 
     abstract val serverDependencies: NamedDomainObjectContainer<PaperPluginDependency>
 
     init {
-        name.convention(project.provider { project.name.asCamelCase(true) })
-        version.convention(project.provider { project.version.toString() })
-        description.convention(project.provider { project.description })
+        val shared = project.extensions.getByType(SpigradleExtension::class.java)
+        name.convention(shared.nameOrDefault)
+        version.convention(shared.versionOrDefault)
+        description.convention(shared.descriptionOrDefault)
+        authors.convention(shared.authors)
+        depend.convention(shared.depend)
+        softDepend.convention(shared.softDepend)
     }
 
     val POSTWORLD: String = "POSTWORLD"

@@ -20,7 +20,9 @@ Spigradle: a Gradle plugin for developing Paper, BungeeCord and NukkitX plugins.
 - Start new source files with the copyright header in `CONTRIBUTING.md`, using the current year.
 
 ## Easy to get wrong
-- `debugPaper { }` is an extension, not a task. The task is `debug${ProjectName}`.
+- `paperRun { }` is an extension, and `runPaper` is the task that starts the debug server. Extensions start with `paper`, tasks with a verb.
+- `./gradlew runPaper` starts one server even if several projects have the task, see `SingleRun`. Test it with tasks whose actions are replaced, the real one opens a window.
+- Don't name a configuration `paperCompileOnly` or `paperRuntimeOnly`: Gradle creates those for a source set named `paper`, and the build fails if they exist.
 - `PaperExtension.load` is a `Property<String>` (`"STARTUP"` or `"POSTWORLD"`); the `Load` enum was removed.
 - The `paper` plugin always generates `plugin.yml`, and `paper-plugin.yml` only if an option that only it has is set (`PaperExtension.hasPaperPluginOptions`). Paper ignores `plugin.yml` if the jar has both, so generating both for everyone would break every plugin with `commands`.
 - `settings.gradle.kts` uses the released `spigot-catalog` on purpose: `scenario-paper` is built with a released Spigradle.

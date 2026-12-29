@@ -33,6 +33,13 @@ gradlePlugin {
     fun formatDesc(name: String) = "An intelligent Gradle plugin for developing $name plugin."
 
     plugins {
+        create("base") {
+            id = "io.typst.spigradle.base"
+            displayName = "Spigradle base plugin"
+            description = "Shares the descriptions of plugins between platforms and modules."
+            tags = listOf("minecraft", "paper", "bungeecord", "nukkit")
+            implementationClass = "io.typst.spigradle.SpigradleBasePlugin"
+        }
         create("paperBase") {
             id = "io.typst.spigradle.paper-base"
             displayName = "Spigradle Paper base plugin."

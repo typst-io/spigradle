@@ -84,7 +84,7 @@ abstract class ClientDownloadTask : DefaultTask() {
         if (!ClientInstaller.isSupported(mcVersion)) {
             throw GradleException(
                 "The client needs Minecraft ${ClientInstaller.MINIMUM_VERSION} or higher, but its version is $mcVersion. " +
-                        "Set another version with 'debugPaper.client.version', which is 'debugPaper.version' " +
+                        "Set another version with 'paperRun.client.version', which is 'paperRun.version' " +
                         "by default."
             )
         }

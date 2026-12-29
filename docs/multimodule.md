@@ -15,6 +15,8 @@ Spigradle supports Gradle multi-module projects, allowing you to organize your p
   - [Common/Shared Module](#commonshared-module)
   - [Platform-Specific Modules](#platform-specific-modules)
   - [API Module](#api-module)
+  - [Several Plugins in One Debug Server](#several-plugins-in-one-debug-server)
+  - [Share the Description Between Platforms](#share-the-description-between-platforms)
 - [Complete Examples](#complete-examples)
 - [Dependency Management](#dependency-management)
 - [Building Multi-Module Projects](#building-multi-module-projects)
@@ -642,6 +644,95 @@ dependencies {
 }
 ```
 
+### Several Plugins in One Debug Server
+
+If the modules are plugins that work together, the debug server of a module also has the plugins in its `compileOnly`. Use
+`runPaperOnly` for the ones that the code doesn't use:
+
+Groovy DSL:
+```groovy
+// shop/build.gradle
+dependencies {
+    compileOnly project(':economy')
+    runPaperOnly project(':admin')
+}
+```
+
+Kotlin DSL:
+```kotlin
+// shop/build.gradle.kts
+dependencies {
+    compileOnly(project(":economy"))
+    runPaperOnly(project(":admin"))
+}
+```
+
+`./gradlew runPaper` starts one server with all of them. See
+[Debug several plugins in one server](paper_plugin.md#debug-several-plugins-in-one-server).
+
+### Share the Description Between Platforms
+
+The `paper`, `bungee` and `nukkit` extensions take their defaults from the `spigradle` extension, which has what all of them
+have in common. Every plugin of Spigradle provides it, and a module inherits what is set in its parent projects. So apply
+`io.typst.spigradle.base` to the root project, and write the description only once:
+
+Groovy DSL:
+```groovy
+// build.gradle
+plugins {
+    id 'io.typst.spigradle.base' version '5.0.0'
+    alias(papers.plugins.paper) apply false
+    alias(bungees.plugins.bungee) apply false
+}
+
+spigradle {
+    name = 'MyPlugin' // or the plugins would be named after the modules: Paper and Bungee
+    description = 'My plugin for every platform'
+    authors = ['Me']
+    softDepend = ['LuckPerms']
+}
+```
+
+Kotlin DSL:
+```kotlin
+// build.gradle.kts
+plugins {
+    id("io.typst.spigradle.base") version "5.0.0"
+    alias(papers.plugins.paper) apply false
+    alias(bungees.plugins.bungee) apply false
+}
+
+spigradle {
+    name = "MyPlugin" // or the plugins would be named after the modules: Paper and Bungee
+    description = "My plugin for every platform"
+    authors = listOf("Me")
+    softDepend = listOf("LuckPerms")
+}
+```
+
+> **Important:** The root project has to know the plugins of the modules too, with `apply false`. Otherwise Gradle refuses
+> their versions in the modules: "the plugin is already on the classpath with an unknown version".
+
+| Property      | Default               | `plugin.yml` of Paper and Nukkit | `bungee.yml`                 |
+|---------------|-----------------------|----------------------------------|------------------------------|
+| `name`        | `project.name`        | `name`                           | `name`                       |
+| `version`     | `project.version`     | `version`                        | `version`                    |
+| `description` | `project.description` | `description`                    | `description`                |
+| `authors`     | -                     | `authors`                        | `author`, joined with commas |
+| `depend`      | -                     | `depend`                         | `depends`                    |
+| `softDepend`  | -                     | `softdepend`                     | `softDepends`                |
+
+What a platform sets replaces the shared value, it isn't added to it:
+
+```kotlin
+// paper/build.gradle.kts
+paper {
+    softDepend = listOf("LuckPerms", "PlaceholderAPI")
+}
+```
+
+`main` isn't shared, since each platform needs its own class.
+
 ## Complete Examples
 
 ### Cross-Platform Plugin Example
@@ -1016,8 +1107,8 @@ plugins {
 // ...
 
 dependencies {
-    // compileOnlyPaper will be exported to plugin.yml libraries and compileOnly
-    compileOnlyPaper libs.gson
+    // paperLibrary will be exported to plugin.yml libraries and compileOnly
+    paperLibrary libs.gson
 }
 
 // ...
@@ -1034,8 +1125,8 @@ plugins {
 // ...
 
 dependencies {
-    // compileOnlyPaper will be exported to plugin.yml libraries and compileOnly
-    compileOnlyPaper(libs.gson)
+    // paperLibrary will be exported to plugin.yml libraries and compileOnly
+    paperLibrary(libs.gson)
 }
 
 // ...

@@ -34,8 +34,8 @@ internal fun Project.getSubclassDetectionOutputFile(platformName: String, proper
 
 internal fun Project.getSubclassDetectionFallbackProperty(
     platformName: String,
-    property: PluginDescriptionProperty,
-): Provider<PluginDescriptionProperty> =
+    property: PluginDescriptorProperty,
+): Provider<PluginDescriptorProperty> =
     getSubclassDetectionOutputFile(platformName, property.name).map {
         property.copy(valueFallbackFile = it)
     }

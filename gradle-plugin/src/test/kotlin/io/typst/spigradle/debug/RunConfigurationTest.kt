@@ -60,7 +60,7 @@ class RunConfigurationTest {
             """.trimIndent()
         )
         // evaluated after the other projects are registered
-        dir.resolve("a/plugin/build.gradle").writeGroovy("debugPaper { jvmDebugPort = 5006 }")
+        dir.resolve("a/plugin/build.gradle").writeGroovy("paperRun { jvmDebugPort = 5006 }")
         val result = GradleRunner.create()
             .withProjectDir(dir)
             .withPluginClasspath()

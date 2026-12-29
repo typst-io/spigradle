@@ -56,7 +56,7 @@ class ConfigurationCacheTest {
                     languageVersion.set(JavaLanguageVersion.of(21))
                 }
             }
-            debugPaper {
+            paperRun {
                 version.set('1.21.8')
                 eula.set(true)
             }
@@ -85,13 +85,13 @@ class ConfigurationCacheTest {
         dir.resolve("build/resources/main/plugin.yml").readText()
 
     @Test
-    fun `plugin description generation stores and reuses the configuration cache`() {
+    fun `plugin descriptor generation stores and reuses the configuration cache`() {
         writeMainClass("Main")
 
         val first = build("assemble")
         assertEquals(
             TaskOutcome.SUCCESS,
-            first.task(":${PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
+            first.task(":${PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME}")?.outcome
         )
         assertContains(first.output, "Configuration cache entry stored.")
         assertContains(pluginYaml(), "main: Main")
@@ -151,10 +151,10 @@ class ConfigurationCacheTest {
         writeMainClass("Main")
 
         // dry-run: store the whole debug task graph without downloading or launching the server
-        val first = build("debugMain", "--dry-run")
+        val first = build("runPaper", "--dry-run")
         assertContains(first.output, "Configuration cache entry stored.")
 
-        val second = build("debugMain", "--dry-run")
+        val second = build("runPaper", "--dry-run")
         assertContains(second.output, "Reusing configuration cache.")
     }
 }

@@ -51,7 +51,7 @@ import javax.inject.Inject
  *   on this computer, or for the ones chosen with `--agent`.
  *
  * It only sets them up, so run it once, and again after updating Spigradle or cleaning the debug server.
- * Then start the debug server with `debug${ProjectName}`, and the client with `runClient`.
+ * Then start the debug server with `runPaper`, and the client with `runClient`.
  *
  * The scenarios need `java` 25 or higher in `PATH`.
  *
@@ -291,7 +291,6 @@ abstract class ScenarioSetupTask @Inject constructor(private val execOperations:
          * @param debugCtx the context which the debug tasks are registered with
          */
         internal fun register(project: Project, debugCtx: DebugRegistrationContext) {
-            val runDebugTaskName = debugCtx.getRunDebugTaskName(project)
             val setupScenario = project.tasks.register(TASK_NAME, ScenarioSetupTask::class.java) {
                 group = debugCtx.taskGroupName
 
@@ -301,10 +300,10 @@ abstract class ScenarioSetupTask @Inject constructor(private val execOperations:
                 sdkDir.set(project.layout.projectDirectory.dir(SDK_PATH))
                 pluginFile.set(debugCtx.getDebugArtifactDir(project).resolve("scenario-paper.jar"))
                 skillName.set(createSkillName(project.path))
-                debugTaskName.set(runDebugTaskName)
+                debugTaskName.set(debugCtx.runTaskName)
             }
             // the debug tasks don't need it, but the server has to start with the plugin if both are requested
-            val debugTaskNames = setOf(runDebugTaskName, "copyArtifactJar", "preparePluginDependencies")
+            val debugTaskNames = setOf(debugCtx.runTaskName, "copyArtifactJar", "preparePluginDependencies")
             project.tasks.matching { it.name in debugTaskNames }.configureEach {
                 mustRunAfter(setupScenario)
             }

@@ -45,14 +45,14 @@ paper {
     }
 }
 
-debugPaper {
+paperRun {
     version.set('1.21.8')
     eula.set(true)
     downloadSoftDepend.set(true)
 }
 
 tasks {
-    debugSpigradleTestKotlin {
+    runPaper {
         enabled = false
     }
 }

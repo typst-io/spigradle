@@ -73,7 +73,7 @@ paper {
     apiVersion = "1.21"
 }
 
-debugPaper { // extension for debugProjectName task
+paperRun { // the debug server, which the runPaper task starts
     version = "1.21.8"
     eula = true
 }
@@ -93,6 +93,7 @@ debugPaper { // extension for debugProjectName task
 - **Paper**: `id 'io.typst.spigradle.paper'` - [Documentation](docs/paper_plugin.md)
 - **BungeeCord**: `id 'io.typst.spigradle.bungee'` - [Documentation](docs/bungeecord_plugin.md)
 - **NukkitX**: `id 'io.typst.spigradle.nukkit'` - [Documentation](docs/nukkit_plugin.md)
+- **Base**: `id 'io.typst.spigradle.base'`, to share the description between them - [Documentation](docs/multimodule.md#share-the-description-between-platforms)
 
 ## Requirements
 

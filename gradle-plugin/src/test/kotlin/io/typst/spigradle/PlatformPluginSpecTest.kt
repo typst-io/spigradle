@@ -25,13 +25,13 @@ import kotlin.test.assertEquals
 
 class PlatformPluginSpecTest {
     @Test
-    fun `description tasks belong to their own platform`() {
+    fun `descriptor tasks belong to their own platform`() {
         val project = ProjectBuilder.builder().build()
         val specs = listOf(PaperPlugin.spec, BungeePlugin.spec, NukkitPlugin.spec)
 
         for (spec in specs) {
             val ctx = spec.createModuleRegistrationContext(project, project.provider { emptyMap() })
-            val (detection, generation) = registerDescGenTask(project, ctx)
+            val (detection, generation) = registerDescriptorGenTask(project, ctx)
 
             assertEquals(spec.platformName, ctx.platformName)
             assertEquals(spec.platformName, detection.get().group)

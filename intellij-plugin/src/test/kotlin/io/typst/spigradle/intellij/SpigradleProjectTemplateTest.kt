@@ -80,7 +80,7 @@ class SpigradleProjectTemplateTest {
         val build = files.getValue("build.gradle.kts")
         assertTrue(build, build.contains("alias(papers.plugins.paper)"))
         assertTrue(build, build.contains("compileOnly(papers.paper.api)"))
-        assertTrue(build, build.contains("debugPaper"))
+        assertTrue(build, build.contains("paperRun"))
         assertTrue(build, build.contains("jvmToolchain(25)"))
         assertTrue(build, build.contains("apiVersion"))
         assertTrue(build, build.contains("\"Vault\""))
@@ -144,7 +144,7 @@ class SpigradleProjectTemplateTest {
         assertTrue(build, build.contains("alias(bungees.plugins.bungee)"))
         assertTrue(build, build.contains("shadowJar"))
         assertTrue(build, build.contains("relocate"))
-        assertFalse(build, build.contains("debugPaper"))
+        assertFalse(build, build.contains("paperRun"))
         val main = files.entries.single { it.key.endsWith("HelloPlugin.kt") }.value
         assertTrue(main, main.contains("net.md_5.bungee.api.plugin.Plugin"))
     }

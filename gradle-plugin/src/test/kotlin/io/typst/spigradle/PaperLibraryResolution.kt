@@ -31,7 +31,7 @@ class PaperLibraryResolution {
     fun `resolve libraries and serialize`(@TempDir dir: File) {
         val okhttp = "com.squareup.okhttp3:okhttp:4.9.0"
         testGradleTask(
-            PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME, dir, """
+            PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME, dir, """
             plugins {
                 id 'java'
                 id 'io.typst.spigradle.paper'
@@ -47,7 +47,7 @@ class PaperLibraryResolution {
             
             dependencies {
                 compileOnly('${PaperDependencies.SPIGOT_API.dependency.toGAV("1.20.1")}')
-                compileOnlyPaper("$okhttp")
+                paperLibrary("$okhttp")
             }
         """.trimIndent()
         )
@@ -65,7 +65,7 @@ class PaperLibraryResolution {
     fun `ignore resolution if the property presented`(@TempDir dir: File) {
         val dep = "me.mygroup:myname:1.0.0"
         testGradleTask(
-            PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME, dir, """
+            PaperPlugin.GENERATE_PLUGIN_DESCRIPTOR_TASK_NAME, dir, """
             plugins {
                 id 'java'
                 id 'io.typst.spigradle.paper'

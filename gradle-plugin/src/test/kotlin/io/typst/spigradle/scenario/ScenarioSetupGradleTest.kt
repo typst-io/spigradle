@@ -51,12 +51,12 @@ class ScenarioSetupGradleTest {
                 paper {
                     main = 'demo.Main'
                 }
-                debugPaper {
+                paperRun {
                     version.set('1.21.8')
                     eula.set(true)
                     client {
                         // Java 25 may not be installed
-                        javaHome = debugPaper.javaHome
+                        javaHome = paperRun.javaHome
                     }
                 }
                 // not the one of who runs the tests
@@ -91,14 +91,14 @@ class ScenarioSetupGradleTest {
         assertContains(first.output, "Configuration cache entry stored.")
         assertEquals(listOf(":setupScenario"), first.tasks.map { it.path })
         assertContains(first.output, "Restart the AI tool")
-        assertContains(first.output, "./gradlew debugMain")
+        assertContains(first.output, "./gradlew runPaper")
         assertTrue(dir.resolve(pluginJar).isFile)
         assertEquals(setOf(".claude/skills/scenario/SKILL.md"), skills())
 
         val skill = dir.resolve(".claude/skills/scenario/SKILL.md").readText()
         assertContains(skill, "name: scenario\n")
         assertContains(skill, "Run it in the top folder of the project:")
-        assertContains(skill, "`./gradlew debugMain`")
+        assertContains(skill, "`./gradlew runPaper`")
         assertContains(skill, "`./gradlew runClient --hidden`")
         assertFalse(Regex("<<[a-z-]+>>").containsMatchIn(skill), skill)
 
@@ -115,12 +115,12 @@ class ScenarioSetupGradleTest {
     @Test
     fun `each project of a build has its own skill`() {
         val result = build("setupScenario", "--parallel")
-        assertContains(result.output, "cd sub && ../gradlew debugSub")
+        assertContains(result.output, "cd sub && ../gradlew runPaper")
         assertEquals(setOf(".claude/skills/scenario/SKILL.md", ".claude/skills/scenario-sub/SKILL.md"), skills())
         val skill = dir.resolve(".claude/skills/scenario-sub/SKILL.md").readText()
         assertContains(skill, "name: scenario-sub\n")
         assertContains(skill, "Run it in the folder `sub` of the project:")
-        assertContains(skill, "`../gradlew debugSub`")
+        assertContains(skill, "`../gradlew runPaper`")
         for (file in listOf(pluginJar, sdkJar, options)) {
             assertTrue(dir.resolve("sub/$file").isFile, file)
         }
@@ -187,12 +187,12 @@ class ScenarioSetupGradleTest {
 
     @Test
     fun `debug server starts after the setup only if both are requested`() {
-        val both = build(":debugMain", ":setupScenario", "--dry-run").tasksInOrder()
-        for (name in listOf(":copyArtifactJar", ":preparePluginDependencies", ":debugMain")) {
+        val both = build(":runPaper", ":setupScenario", "--dry-run").tasksInOrder()
+        for (name in listOf(":copyArtifactJar", ":preparePluginDependencies", ":runPaper")) {
             assertContains(both, name)
             assertTrue(both.indexOf(":setupScenario") < both.indexOf(name), name)
         }
-        assertFalse(":setupScenario" in build(":debugMain", ":runClient", "--dry-run").tasksInOrder())
+        assertFalse(":setupScenario" in build(":runPaper", ":runClient", "--dry-run").tasksInOrder())
     }
 
     @Test

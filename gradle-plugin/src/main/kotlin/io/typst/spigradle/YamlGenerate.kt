@@ -163,21 +163,21 @@ abstract class YamlGenerate : DefaultTask() {
     }
 }
 
-internal fun YamlGenerate.setDescriptionProperties(ctx: ModuleRegistrationContext) {
-    properties.set(ctx.descriptionProperties.map { props ->
+internal fun YamlGenerate.setDescriptorProperties(ctx: ModuleRegistrationContext) {
+    properties.set(ctx.descriptorValues.map { props ->
         props.flatMap {
             if (it.value != null) {
                 listOf(it.key to it.value as Any)
             } else emptyList()
         }.toMap()
     })
-    mandatoryProperties.set(ctx.pluginDescriptionProperties.map { props ->
+    mandatoryProperties.set(ctx.pluginDescriptorProperties.map { props ->
         props.filter { it.mandatory }.map { it.name }
     })
     fallbackFiles.set(ctx.getFileFallbackProperties())
 }
 
-internal fun registerDescGenTask(
+internal fun registerDescriptorGenTask(
     project: Project,
     ctx: ModuleRegistrationContext,
 ): Pair<TaskProvider<SubclassDetection>, TaskProvider<YamlGenerate>> {
@@ -191,7 +191,7 @@ internal fun registerDescGenTask(
 }
 
 /**
- * Registers the task that generates [ModuleRegistrationContext.descFileName], and puts the file into the jar.
+ * Registers the task that generates [ModuleRegistrationContext.descriptorFileName], and puts the file into the jar.
  *
  * @param isEnabled whether the file is generated. If not, the one of an earlier build doesn't get into the jar either
  */
@@ -203,12 +203,12 @@ internal fun registerYamlGenerateTask(
     resourceDirName: String = ctx.platformName,
 ): TaskProvider<YamlGenerate> {
     val generatedResourceDir = project.layout.buildDirectory.dir(YamlGenerate.getGeneratedResourceDir(resourceDirName))
-    val generationTask = project.tasks.register(ctx.generateDescriptionTaskName, YamlGenerate::class) {
+    val generationTask = project.tasks.register(ctx.generateDescriptorTaskName, YamlGenerate::class) {
         group = ctx.platformName
         inputs.files(ctx.getDetectionOutputFiles()).withPathSensitivity(PathSensitivity.NONE)
-        setDescriptionProperties(ctx)
-        outputFiles.from(generatedResourceDir.map { it.file(ctx.descFileName) })
-        onlyIf("${ctx.descFileName} is needed") { isEnabled.get() }
+        setDescriptorProperties(ctx)
+        outputFiles.from(generatedResourceDir.map { it.file(ctx.descriptorFileName) })
+        onlyIf("${ctx.descriptorFileName} is needed") { isEnabled.get() }
     }
     // Task ordering part, YamlGenerate `depends` on detection, the resource dir `builtBy` generationTask
     generationTask.configure { dependsOn(detectionTask) }

@@ -18,7 +18,7 @@ package io.typst.spigradle
 
 import org.gradle.api.file.RegularFile
 
-internal data class PluginDescriptionProperty(
+internal data class PluginDescriptorProperty(
     val name: String,
     val superclass: String = "",
     val valueFallbackFile: RegularFile? = null,

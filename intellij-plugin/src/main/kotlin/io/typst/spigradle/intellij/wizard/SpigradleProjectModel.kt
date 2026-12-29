@@ -26,7 +26,7 @@ enum class Platform(
     val catalogName: String,
     /** The catalog version key overridden with the version picked in the wizard. */
     val apiVersionKey: String,
-    val descriptionFile: String,
+    val descriptorFile: String,
 ) {
     PAPER("Paper", "paper", "paper-catalog", "papers", "spigot-api", "plugin.yml"),
     BUNGEECORD("BungeeCord", "bungee", "bungee-catalog", "bungees", "bungeecord", "bungee.yml"),
