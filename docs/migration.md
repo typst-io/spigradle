@@ -67,6 +67,22 @@ Only the aliases of the plugins are new, the libraries have the same ones, e.g. 
 | `spigots.gradle.spigot.plugin`        | `papers.gradle.paper.plugin`        |
 | `spigots.gradle.spigotBase.plugin`    | `papers.gradle.paperBase.plugin`    |
 
+### The debug port is only open to the same machine
+
+The debug server listened for debuggers on all addresses (`*:5005`). It's now `127.0.0.1:5005`, because whoever connects to the
+port can run any code without a password.
+
+Nothing changes if the debugger runs on the same machine, e.g. with the `Debug$ProjectName` configuration of IDEA. If you
+debug a server in a container or on another machine, the debugger can't connect anymore. Open the port again, but only in a
+network you trust:
+
+```kotlin
+debugPaper {
+    // replaces the default argument
+    jvmArgs = listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005")
+}
+```
+
 ### Packages
 
 Only builds that import these classes have to change:
