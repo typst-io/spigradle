@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "package": "io.typst.scenario.fabric.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ChatListenerMixin",
+    "ClientCommonPacketListenerMixin",
+    "ClientPacketListenerMixin",
+    "ConnectionMixin",
+    "InputConstantsMixin",
+    "MinecraftMixin",
+    "MouseHandlerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

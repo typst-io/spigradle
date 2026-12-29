@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "scenario",
+  "version": "${version}",
+  "name": "Scenario",
+  "description": "Lets scenarios play in the client.",
+  "contact": {
+    "sources": "https://github.com/spigradle/spigradle"
+  },
+  "license": "Apache-2.0",
+  "environment": "client",
+  "accessWidener": "scenario.accesswidener",
+  "mixins": [
+    "scenario.mixins.json",
+    "scenario.window.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": ">=26.1"
+  }
+}
