@@ -23,7 +23,7 @@ import org.gradle.api.provider.Property
 /**
  * Configuration of the Minecraft client that the `runClient` task starts.
  *
- * The client runs Fabric. If Spigradle contains the mod `fabric-mcp`, it joins the debug server when it's running.
+ * The client runs Fabric. If Spigradle contains the mod `scenario-fabric`, it joins the debug server when it's running.
  *
  * **Example:**
  * ```groovy

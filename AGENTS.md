@@ -16,4 +16,4 @@ Spigradle: a Gradle plugin for developing Spigot, BungeeCord and NukkitX plugins
 - `debugSpigot { }` is an extension, not a task. The task is `debug${ProjectName}`.
 - `SpigotExtension.load` is a `Property<String>` (`"STARTUP"` or `"POSTWORLD"`); the `Load` enum was removed.
 - The `paper` and `paper-base` plugins exist in code but are not released.
-- MCP `2026-07-28` has no `initialize` and no sessions: every request has its version in `_meta`, and state between calls needs an explicit cursor. `mcp-server` supports only this version.
+- The SDK of `setupScenario`, the Paper plugin and the Fabric mod are in the project `scenario`, not here. `gradle-plugin` bundles their jars: from `../scenario` if it exists, or else `io.typst:scenario-*` from a Maven repository. They aren't on Maven Central yet, so without the checkout run `./gradlew publishToMavenLocal` in it first.

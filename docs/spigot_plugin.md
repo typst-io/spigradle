@@ -475,8 +475,8 @@ before or after the client.
 1. **Downloads the client** (via `downloadClient`) - Fetches Minecraft from Mojang, Fabric Loader, Fabric API and
    [DevAuth](https://github.com/DJtheRedstoner/DevAuth).
    It's about 550 MB for the first time, and the files are shared by all of your projects
-2. **Starts the client and joins the debug server** as soon as both are ready. The client has the `fabric-mcp` mod, which
-   joins the server and lets the tools of [setupMcp](#setupmcp---mcpsetuptask) control the game
+2. **Starts the client and joins the debug server** as soon as both are ready. The client has the `scenario-fabric` mod,
+   which joins the server and plays the scenarios of [setupScenario](#setupscenario---scenariosetuptask)
 
 The task runs until the game is closed, and stopping the task closes the game.
 
@@ -505,98 +505,94 @@ client joins the server again by itself, but not after a kick, so kicks can be t
 
 See [client](#client---clientextension) for configuration options.
 
-### setupMcp - [McpSetupTask](https://docs.typst.io/spigradle/4.2.0/spigradle/io.typst.spigradle.mcp/-mcp-setup-task/index.html)
+### setupScenario - [ScenarioSetupTask](https://docs.typst.io/spigradle/4.2.0/spigradle/io.typst.spigradle.scenario/-scenario-setup-task/index.html)
 
-Lets an AI tool, e.g. Claude Code, Codex or Antigravity, control and inspect the debug server and the client with
-[MCP](https://modelcontextprotocol.io), so that it can test your plugin by itself. Run it once, and again after you
-update Spigradle or clean the debug server:
+Lets an AI tool, e.g. Claude Code, Codex or Antigravity, test your plugin by playing it. The AI writes scenarios: Java files
+that play on the debug server with the client, and check the result. You and your CI can run them again. Run it once, and
+again after you update Spigradle or clean the debug server:
 
 ```bash
-./gradlew setupMcp             # restart the AI tool when it's done for the first time
+./gradlew setupScenario
 ./gradlew debugMyPlugin
-./gradlew runClient --hidden   # only needed for the tools of the client
+./gradlew runClient --hidden
 ```
+
+Then ask the AI to test something, e.g. "Test whether `/shop` takes the right price".
 
 **What it does:**
 
-1. **Registers the MCP server** - Adds it to the file that your AI tool reads, keeping the other contents
-2. **Installs the `paper-mcp` plugin** - Only in the debug server, it never gets into the JAR of your plugin. The server
-   doesn't kick players on your computer for spamming or flying while it's installed, since an AI sends commands faster
-   than a person. Kicks by plugins still work
+1. **Installs the `scenario-paper` plugin** - Only in the debug server, it never gets into the JAR of your plugin. The server
+   doesn't kick players on your computer for spamming or flying while it's installed, since a scenario sends commands
+   faster than a person. Kicks by plugins still work
+2. **Installs the SDK** - `.gradle/scenario/`, which runs the scenarios
+3. **Installs a skill** - It tells the AI how to write and run scenarios. You can commit it, its paths are relative, but
+   everyone has to run `setupScenario` for the rest
 
-**Tools:**
+**Running a scenario:**
 
-| Tool           | Of     | What it does                                                                                         |
-|----------------|--------|------------------------------------------------------------------------------------------------------|
-| `status`       | both   | Shows whether the server and the client are ready, with the players, the plugins and the open screen |
-| `logs`         | both   | Reads the logs by level and text, or only the new lines; it also works after a crash                 |
-| `run_command`  | server | Runs a console command, and returns its output                                                       |
-| `execute_java` | server | Runs Java code with the Bukkit API and the classes of the plugins, also over several ticks           |
-| `events`       | server | Records any Bukkit event with its values and when it was cancelled, without a restart                |
-| `screenshot`   | client | Shows what the player sees, also with `--hidden`                                                     |
-| `gui_read`     | client | Reads the slots and the buttons of the open screen                                                   |
-| `gui_action`   | client | Clicks slots and buttons, and types text                                                             |
-| `chat`         | client | Sends messages and commands as the player, and reads the chat with its colors                        |
-| `input`        | client | Moves, looks, attacks and uses items like a keyboard and a mouse                                     |
-| `player_state` | client | Shows the position, the inventory, the target and the HUD, e.g. the scoreboard                       |
+```java
+import static io.typst.scenario.Scenario.*;
+
+import io.typst.scenario.*;
+
+void main() {
+    var alice = client("alice");                 // the name of the player
+    server().command("eco set alice 100");
+    alice.chat("/buy diamond");
+    eventually(() -> alice.messages().contains("Bought"), true);
+    check(server().java("return Bukkit.getPlayer(\"alice\").getInventory().contains(Material.DIAMOND);"), true);
+}
+```
+
+```bash
+java -XX:VMOptionsFile=.gradle/scenario/options -jar .gradle/scenario/sdk.jar scenarios/Buy.java   # one
+java -XX:VMOptionsFile=.gradle/scenario/options -jar .gradle/scenario/sdk.jar scenarios            # all in the folder
+```
+
+| Verdict  | Exit code | Meaning                                                                        |
+|----------|-----------|--------------------------------------------------------------------------------|
+| `PASSED` | 0         | All checks were right                                                          |
+| `FAILED` | 1         | A check was wrong                                                              |
+| `UNSURE` | 2         | It says nothing about the plugin, e.g. since nothing was checked, or a game is off |
+| `ERROR`  | 3         | The scenario doesn't compile, or another one plays in the same game            |
+
+The skill has all the functions.
 
 **Requirements:**
 
-- The debug server has to run with Java 25 or higher, which `paper-mcp` is compiled for. If your project uses an older
-  version, set `javaVersion` of [debugSpigot](#debugspigot-extension---debugextension) to
-  `JavaLanguageVersion.of(25)`
-- `execute_java` needs the server to run with a JDK, not a JRE
-- `java` 17 or higher in `PATH`, which the AI tool runs the MCP server with
-- An AI tool that supports the version `2026-07-28` of MCP: Claude Code 2.1.292 or higher, or Codex 0.173.0 or higher.
-  Antigravity works too, tested with 1.6.4 of its CLI
+- The debug server has to run with a JDK 25 or higher, not a JRE. If your project uses an older version, set `javaVersion`
+  of [debugSpigot](#debugspigot-extension---debugextension) to `JavaLanguageVersion.of(25)`
+- `java` 25 or higher in `PATH`, which runs the scenarios
 
 > **Warning:** The AI can run any code in the debug server. The plugin and the mod only answer programs on your computer
-> that can read `.gradle/spigradle-debug/`. Don't copy `paper-mcp.jar` to another server.
+> that can read `.gradle/spigradle-debug/`. Don't copy `scenario-paper.jar` to another server.
 
 **Choosing the AI tools:**
 
 ```bash
-./gradlew setupMcp --agent=codex
-./gradlew setupMcp --agent=claude --agent=antigravity
+./gradlew setupScenario --agent=codex
+./gradlew setupScenario --agent=claude --agent=antigravity
 ```
 
-| `--agent`     | AI tool     | File in the root project  | Looked for in the home directory |
+| `--agent`     | AI tool     | Skill in the root project | Looked for in the home directory |
 |---------------|-------------|---------------------------|----------------------------------|
-| `claude`      | Claude Code | `.mcp.json`               | `.claude/`, `.claude.json`       |
-| `codex`       | Codex       | `.codex/config.toml`      | `.codex/`                        |
-| `antigravity` | Antigravity | `.agents/mcp_config.json` | `.gemini/config/`                |
+| `claude`      | Claude Code | `.claude/skills/`         | `.claude/`, `.claude.json`       |
+| `codex`       | Codex       | `.agents/skills/`         | `.codex/`                        |
+| `antigravity` | Antigravity | `.agents/skills/`         | `.gemini/config/`                |
 
-Without `--agent`, the first of these that applies is used:
+Without `--agent`, the skill is installed for all the tools that are found in your home directory, or for Claude Code if
+there is none. For another tool that looks for skills in `.agents/skills/`, use `--agent=codex`.
 
-1. The files that the MCP server is already registered in, which are also updated if you choose other tools
-2. The only file of the table that the root project has
-3. The file of the only tool that is found in your home directory
-4. `.mcp.json`, if nothing is found
-
-If several are found in 2 or 3, the task fails without changing anything, and tells you to choose.
-
-Only `.mcp.json` can be shared with others. The paths in the other files are absolute, so don't commit them. If you move
-the project, remove the server from them and run `setupMcp` with `--agent` again.
-
-**Other AI tools:** Set the file that your tool reads, if it lists the servers in `mcpServers` like `.mcp.json`, or in
-`mcp_servers` like Codex if it's a `.toml` file:
-
-```kotlin
-tasks.setupMcp {
-    configFiles.from(rootProject.file(".cursor/mcp.json"))
-}
-```
+**Projects with several plugins:** Each project has its own skill, e.g. `scenario-shop` for `:shop`, and its scenarios run in
+its folder.
 
 **Troubleshooting:**
 
-- **The AI doesn't see the tools:** Restart the AI tool in the root project, and approve the `minecraft` MCP server.
-  Codex reads the file only if you trust the project. Antigravity doesn't read it in an editor that is connected with
-  `agy acp`
-- **`Unsupported protocol version`:** Update the AI tool, it uses an older version of MCP, see the requirements. In Claude
-  Code, also remove `MCP_PROTOCOL_NEGOTIATION=legacy` and `MCP_SDK_GENERATION=v1` if you have set them
-- **`UnsupportedClassVersionError` of `paper-mcp.jar`:** The debug server runs with a version of Java older than 25, see
+- **The AI doesn't know the skill:** Start the AI tool in the root project, or restart it
+- **`Unrecognized VM option`:** `java` in `PATH` is older than 25, see the requirements
+- **`UnsupportedClassVersionError` of `scenario-paper.jar`:** The debug server runs with a version of Java older than 25, see
   the requirements
-- **`paper-mcp.jar` can't be written:** Stop the debug server, which uses it, and run `setupMcp` again
+- **`scenario-paper.jar` can't be written:** Stop the debug server, which uses it, and run `setupScenario` again
 
 ## Testing with MockBukkit
 

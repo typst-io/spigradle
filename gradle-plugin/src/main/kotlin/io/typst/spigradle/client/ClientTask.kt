@@ -123,7 +123,7 @@ internal object ClientTask {
             jvmArgs.set(extension.jvmArgs)
             hidden.set(extension.hidden)
             gameDir.set(getGameDir(project))
-            mcpDir.set(debugCtx.getMcpDir(project))
+            modDir.set(debugCtx.getModDir(project))
             serverDir.set(debugCtx.getPlatformDebugDir(project))
             serverProgramArgs.set(debugCtx.programArgs)
         }

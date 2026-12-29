@@ -26,7 +26,7 @@ import java.net.URISyntaxException
 import java.time.Duration
 
 /**
- * The HTTP server that the mod `fabric-mcp` runs in the client.
+ * The HTTP server that the mod `scenario-fabric` runs in the client.
  */
 internal data class ClientBridge(val url: String, val token: String, val pid: Long) {
     /**
@@ -58,7 +58,7 @@ internal data class ClientBridge(val url: String, val token: String, val pid: Lo
          * Finds the running client by the file that the mod writes to [gameDir] while the game runs.
          */
         fun find(gameDir: File): ClientBridge? {
-            val file = gameDir.resolve("minecraft-mcp.json")
+            val file = gameDir.resolve("scenario.json")
             val bridge = try {
                 val value = YamlValue.parseJson(file.readText())
                 ClientBridge(value.string("url"), value.string("token"), value.string("pid").toLong())

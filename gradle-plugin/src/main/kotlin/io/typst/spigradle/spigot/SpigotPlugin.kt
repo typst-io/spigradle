@@ -20,10 +20,10 @@ import io.typst.spigradle.*
 import io.typst.spigradle.client.ClientExtension
 import io.typst.spigradle.client.ClientTask
 import io.typst.spigradle.debug.DebugExtension
-import io.typst.spigradle.mcp.McpSetupTask
 import io.typst.spigradle.paper.PaperDebugRegistrationContext
 import io.typst.spigradle.paper.PaperDebugTask
 import io.typst.spigradle.paper.PaperPlugin
+import io.typst.spigradle.scenario.ScenarioSetupTask
 import io.typst.spigradle.spigot.SpigotBasePlugin.Companion.PLATFORM_NAME
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -62,8 +62,8 @@ import org.gradle.api.plugins.JavaPlugin
  * - downloadClient([io.typst.spigradle.client.ClientDownloadTask]): task to download the client and the mods it needs. The download path is `$GRADLE_USER_HOME/spigradle-debug-jars/client`
  * - cleanCacheClient([Delete][org.gradle.api.tasks.Delete]): task to clean the global cached clients
  *
- * Tasks for MCP:
- * - setupMcp([McpSetupTask]): task to let an AI tool control the debug server and the client. It registers the MCP server in the file that the AI tool reads, e.g. `.mcp.json` of the root project
+ * Tasks for scenarios:
+ * - setupScenario([ScenarioSetupTask]): task to let an AI tool test the plugin on the debug server with the client. It installs the SDK, and the skill for the AI tools, e.g. in `.claude/skills` of the root project
  *
  * Trivial tasks for debugging:
  * - preparePluginDependencies([PluginDependencyPrepareTask]): task to download the plugin dependencies
@@ -193,6 +193,6 @@ class SpigotPlugin : Plugin<Project> {
         PaperDebugTask.register(project, debugCtx)
         val clientExtension = ClientTask.createExtension(project, project.extensions.getByType(DebugExtension::class.java))
         ClientTask.register(project, debugCtx.ctx, clientExtension)
-        McpSetupTask.register(project, debugCtx.ctx)
+        ScenarioSetupTask.register(project, debugCtx.ctx)
     }
 }

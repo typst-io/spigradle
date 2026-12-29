@@ -61,11 +61,11 @@ internal data class DebugRegistrationContext(
     }
 
     /**
-     * The directory for the jars that connect the games with an AI.
+     * The directory for the mod that plays the scenarios in the client.
      */
-    internal fun getMcpDir(project: Project): Directory {
+    internal fun getModDir(project: Project): Directory {
         return project.layout.projectDirectory
-            .dir(".gradle/spigradle-debug/mcp")
+            .dir(".gradle/spigradle-debug/mods")
     }
 
     internal fun getDownloadBaseDir(project: Project): File {

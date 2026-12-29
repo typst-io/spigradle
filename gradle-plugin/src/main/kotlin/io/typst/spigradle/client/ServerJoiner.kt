@@ -34,7 +34,7 @@ internal class ServerJoiner(
     /**
      * Joins the server if it's the time to do so.
      *
-     * @param call calls a method of the mod `fabric-mcp`, and returns null if it's refused
+     * @param call calls a method of the mod `scenario-fabric`, and returns null if it's refused
      * @param onJoin is called when the client starts to join
      * @return whether the player is in a world
      */

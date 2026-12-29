@@ -16,7 +16,7 @@
 
 package io.typst.spigradle.client
 
-import io.typst.spigradle.mcp.McpJar
+import io.typst.spigradle.scenario.ScenarioJar
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
@@ -44,9 +44,9 @@ import kotlin.concurrent.thread
  * The task runs until the game is closed; cancelling the build closes the game.
  * It only runs the client: start the debug server with `debug${ProjectName}`, before or after the client.
  *
- * If Spigradle contains the mod `fabric-mcp`, the client joins the server as soon as both are ready, and joins it again
+ * If Spigradle contains the mod `scenario-fabric`, the client joins the server as soon as both are ready, and joins it again
  * when the server is restarted. Otherwise, the player has to join it in the game.
- * An AI can control the client after [setupMcp][io.typst.spigradle.mcp.McpSetupTask] is run once.
+ * An AI can control the client after [setupScenario][io.typst.spigradle.scenario.ScenarioSetupTask] is run once.
  *
  * The client signs in to a Microsoft account with [DevAuth](https://github.com/DJtheRedstoner/DevAuth):
  * open the URL it prints on the first run. The tokens are kept in `~/.devauth`,
@@ -98,7 +98,7 @@ abstract class ClientRunTask @Inject constructor(private val execOperations: Exe
      * The directory to put the mod into.
      */
     @get:Internal
-    abstract val mcpDir: DirectoryProperty
+    abstract val modDir: DirectoryProperty
 
     /**
      * The directory of the debug server, to find its address.
@@ -121,16 +121,16 @@ abstract class ClientRunTask @Inject constructor(private val execOperations: Exe
         val launch = ClientLaunch.parse(launchFile.get().asFile.readText())
         val server = DebugServerAddress.find(serverDir.get().asFile, serverProgramArgs.get())
         ClientGameDir(dir).prepare()
-        val mod = mcpDir.get().asFile.resolve("fabric-mcp.jar").takeIf { McpJar.FABRIC_MCP.isBundled }
+        val mod = modDir.get().asFile.resolve("scenario-fabric.jar").takeIf { ScenarioJar.MOD.isBundled }
         if (mod != null) {
-            McpJar.FABRIC_MCP.writeTo(mod)
+            ScenarioJar.MOD.writeTo(mod)
         } else {
             if (hidden.get()) {
-                throw GradleException("This build of Spigradle doesn't contain fabric-mcp, which hides the window.")
+                throw GradleException("This build of Spigradle doesn't contain scenario-fabric, which hides the window.")
             }
             logger.lifecycle("Join the debug server in the game: $server")
         }
-        val hiddenArgs = if (hidden.get()) listOf("-Dminecraft.mcp.hidden=true") else emptyList()
+        val hiddenArgs = if (hidden.get()) listOf("-Dscenario.hidden=true") else emptyList()
 
         // the classpath is too long for a command line on Windows
         val argsFile = dir.resolve("client.args")

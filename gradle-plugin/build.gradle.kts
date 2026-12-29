@@ -17,22 +17,33 @@ kotlin {
 description = "An intelligent Gradle plugin for developing Minecraft resources."
 version = property("spigradle.version")!!
 
-// the jars that `setupMcp` and `runClient` write into the project
-val mcpJars = configurations.create("mcpJars") {
+// the jars that `setupScenario` and `runClient` write into the project
+val scenarioJars = configurations.create("scenarioJars") {
     isCanBeConsumed = false
     isTransitive = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+    }
+}
+val scenarioVersion = property("scenario.version").toString()
+// they need a newer one than Spigradle
+val scenarioJava = extensions.getByType<JavaToolchainService>().launcherFor {
+    languageVersion = JavaLanguageVersion.of(25)
 }
 
 dependencies {
-    // with its dependencies in it
-    mcpJars(project(":mcp-server", "shadowRuntimeElements"))
-    mcpJars(project(":paper-mcp"))
-    mcpJars(project(":fabric-mcp"))
+    scenarioJars("io.typst:scenario-core:$scenarioVersion") {
+        attributes {
+            // with its dependencies in it
+            attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.SHADOWED))
+        }
+    }
+    scenarioJars("io.typst:scenario-paper:$scenarioVersion")
+    scenarioJars("io.typst:scenario-fabric:$scenarioVersion")
     compileOnly(libs.spigot.api) // make dokka resolve the spigot-api class
     implementation(libs.kotlin.stdlib)
     implementation(libs.asm)
     implementation(libs.gson)
-    implementation(libs.tomlj)
     implementation(libs.snakeyamlEngine)
     implementation(libs.ideaExt.plugin)
     implementation(libs.commons.lang3)
@@ -53,12 +64,9 @@ configurations {
 
 tasks {
     processResources {
-        val props = mapOf("version" to project.property("mcp.version").toString())
-        inputs.properties(props)
-        filesMatching("mcp/version.txt") { expand(props) }
-        into("mcp") {
-            from(mcpJars)
-            // without the version: mcp/fabric-mcp.jar
+        into("scenario") {
+            from(scenarioJars)
+            // without the version: scenario/scenario-fabric.jar
             rename { it.replace(Regex("-\\d.*(?=\\.jar$)"), "") }
         }
     }
@@ -76,6 +84,9 @@ tasks {
             ":$it-catalog:publishAllPublicationsToSpigradleTestRepository"
         })
         systemProperty("spigradle.test.repo", testRepo.asFile.toURI().toString())
+        jvmArgumentProviders.add(CommandLineArgumentProvider {
+            listOf("-Dspigradle.test.scenario.java=${scenarioJava.get().metadata.installationPath}")
+        })
     }
 
     val writeVersionFile by registering {

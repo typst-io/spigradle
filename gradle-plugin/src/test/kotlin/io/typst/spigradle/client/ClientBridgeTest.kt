@@ -35,7 +35,7 @@ class ClientBridgeTest {
     fun `client is found unless it's stopped`() {
         assertNull(ClientBridge.find(dir))
 
-        val file = dir.resolve("minecraft-mcp.json")
+        val file = dir.resolve("scenario.json")
         file.writeText("""{"url": "http://127.0.0.1:1", "token": "t", "pid": ${Long.MAX_VALUE}}""")
         assertNull(ClientBridge.find(dir))
 
@@ -55,7 +55,7 @@ class ClientBridgeTest {
     fun `token is never sent to another machine`() {
         val pid = ProcessHandle.current().pid()
         fun find(url: String): ClientBridge? {
-            dir.resolve("minecraft-mcp.json").writeText("{\"url\": \"$url\", \"token\": \"t\", \"pid\": $pid}")
+            dir.resolve("scenario.json").writeText("{\"url\": \"$url\", \"token\": \"t\", \"pid\": $pid}")
             return ClientBridge.find(dir)
         }
         for (url in listOf("http://127.0.0.1:1", "http://localhost:1", "http://[::1]:1")) {

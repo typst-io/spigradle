@@ -33,7 +33,7 @@ class ClientRunTaskTest {
             "Main", listOf("a.jar", "b.jar"), listOf("mod.jar"),
             listOf("-Djava.library.path=\${natives_directory}"), "assets", "26"
         )
-        val mod = dir.resolve("mcp/fabric-mcp.jar")
+        val mod = dir.resolve("mods/scenario-fabric.jar")
         val args = ClientRunTask.createArgs(launch, "26.1.2", dir, mod, listOf("-Ddevauth.enabled=false"))
 
         assertContains(args, "-Djava.library.path=${dir.resolve("natives").absolutePath}")

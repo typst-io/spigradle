@@ -5,8 +5,6 @@ pluginManagement {
         mavenLocal()
         gradlePluginPortal()
         mavenCentral()
-        // Loom, for fabric-mcp
-        maven("https://maven.fabricmc.net/")
     }
 }
 
@@ -39,5 +37,9 @@ rootProject.name = "spigradle"
 
 include("gradle-plugin", "intellij-plugin")
 include("spigot-catalog", "bungee-catalog", "nukkit-catalog", "common-catalog")
-include("mcp-bridge", "mcp-server", "paper-mcp", "fabric-mcp")
 includeBuild("build-logic")
+
+// its jars are in the Gradle plugin; without the checkout they come from a Maven repository
+if (file("../scenario").isDirectory) {
+    includeBuild("../scenario")
+}

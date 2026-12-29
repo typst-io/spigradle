@@ -242,7 +242,7 @@ abstract class ClientDownloadTask : DefaultTask() {
 
     companion object {
         /**
-         * The lowest version that fabric-mcp supports: the names in the game are readable since then.
+         * The lowest version that scenario-fabric supports: the names in the game are readable since then.
          */
         private const val MINIMUM_VERSION = "26.1"
 
