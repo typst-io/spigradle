@@ -28,6 +28,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredListener;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -146,7 +147,9 @@ final class EventWatcher {
             } catch (NoSuchMethodException ignored) {
                 // it may use the one of its parent
             } catch (ReflectiveOperationException | RuntimeException e) {
-                throw new RpcException("Failed to get the HandlerList of " + type.getName() + ": " + e);
+                // what the plugin has thrown
+                Throwable cause = e instanceof InvocationTargetException ? e.getCause() : e;
+                throw new RpcException("Failed to get the HandlerList of " + type.getName() + ": " + cause);
             }
         }
         throw new RpcException(type.getName() + " has no static getHandlerList(), so nothing can listen to it. "

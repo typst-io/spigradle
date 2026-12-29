@@ -122,6 +122,12 @@ class EventWatcherTest {
     public static class RadiusClaimEvent extends ClaimEvent {
     }
 
+    public abstract static class BrokenEvent extends Event {
+        public static HandlerList getHandlerList() {
+            throw new IllegalStateException("not enabled yet");
+        }
+    }
+
     private final Journal journal = new Journal(10);
 
     /**
@@ -245,6 +251,13 @@ class EventWatcherTest {
         assertSame(ClaimEvent.HANDLERS, EventWatcher.handlersOf(RadiusClaimEvent.class));
         String error = assertThrows(RpcException.class, () -> EventWatcher.handlersOf(LandEvent.class)).getMessage();
         assertTrue(error.contains("has no static getHandlerList()"), error);
+    }
+
+    @Test
+    void tellsWhyThePluginHasFailedToGiveTheHandlerList() {
+        String error = assertThrows(RpcException.class, () -> EventWatcher.handlersOf(BrokenEvent.class)).getMessage();
+        assertEquals("Failed to get the HandlerList of " + BrokenEvent.class.getName()
+                + ": java.lang.IllegalStateException: not enabled yet", error);
     }
 
     @Test
