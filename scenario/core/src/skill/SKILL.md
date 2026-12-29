@@ -65,8 +65,9 @@ Just run it: it tells you if a game is off, and who is playing if you name a wro
 | Verdict | Exit code | Meaning |
 |---|---|---|
 | `PASSED` | 0 | All checks were right |
+| `DONE` | 0 | The code from `-` has run to its end without a check, to look at something. It says nothing about the plugin |
 | `FAILED` | 1 | A check was wrong. The scenario stops there |
-| `UNSURE` | 2 | Nothing was checked, a function threw an exception, a player was disconnected, or it took more than 60 s |
+| `UNSURE` | 2 | A file checks nothing, a function threw an exception, a player was disconnected, or it took more than 60 s |
 | `ERROR` | 3 | The scenario doesn't compile, or another one plays in the same game |
 
 If there is no verdict, Java itself has failed: `Unable to access jarfile` means that you are in another folder, and `Unrecognized VM option` that Java is older than 25.

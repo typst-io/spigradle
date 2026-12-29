@@ -44,7 +44,12 @@ public final class Main {
     private static volatile String scenarioName = "scenario";
 
     enum Verdict {
-        PASSED(0), FAILED(1), UNSURE(2),
+        PASSED(0),
+        /**
+         * Code from the standard input has only looked at something. A file is a test, and {@link #UNSURE} without a check.
+         */
+        DONE(0),
+        FAILED(1), UNSURE(2),
         /**
          * The scenario couldn't run.
          */
@@ -201,7 +206,10 @@ public final class Main {
             if (lost != null) {
                 return end(Verdict.UNSURE, 0, lost, games);
             }
-            return Scenario.isChecked() ? end(Verdict.PASSED, 0, null, games)
+            if (Scenario.isChecked()) {
+                return end(Verdict.PASSED, 0, null, games);
+            }
+            return fileName == null ? end(Verdict.DONE, 0, "nothing was checked", games)
                     : end(Verdict.UNSURE, 0, "nothing was checked: use check, eventually or continually", games);
         }
         int line = code.lineOf(thrown[0].getStackTrace());

@@ -235,9 +235,31 @@ class MainTest {
     }
 
     @Test
+    void onlyAFileHasToCheckSomething() throws Exception {
+        assertEquals(new Result(0, "DONE  nothing was checked\n"), run("-", "server();"));
+        // the player and what is open are still shown
+        Result client = run("-", "client(\"alice\").chat(\"hi\");");
+        assertEquals(new Result(0, """
+                DONE  nothing was checked
+                    messages:
+                      You said hi
+                    screen: closed (every run starts with the menu closed, so open it first)
+                """), client);
+        write("Look.java", "server();");
+        assertEquals(new Result(2, "UNSURE  Look.java  nothing was checked: use check, eventually or continually\n"),
+                run("scenarios/Look.java", ""));
+    }
+
+    @Test
+    void codeWithoutACheckIsUnsureIfItBreaks() throws Exception {
+        Result lost = run("-", "client(\"alice\").chat(\"/leave\");");
+        assertEquals(2, lost.exitCode, lost.output);
+        assertTrue(lost.output.startsWith("UNSURE  alice was disconnected: Kicked for spamming\n"), lost.output);
+        assertEquals(2, run("-", "server().java(\"error\");").exitCode);
+    }
+
+    @Test
     void unsure() throws Exception {
-        assertEquals(new Result(2, "UNSURE  nothing was checked: use check, eventually or continually\n"),
-                run("-", "server();"));
         assertEquals(new Result(2, "UNSURE  line 1  No client is named \"bob\". Running: alice\n    check(client(\"bob\").messages().isEmpty());\n"),
                 run("-", "check(client(\"bob\").messages().isEmpty());"));
         Result error = run("-", "check(true);\nserver().java(\"error\");");
