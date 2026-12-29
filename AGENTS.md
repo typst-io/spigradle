@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Spigradle: a Gradle plugin for developing Spigot, BungeeCord and NukkitX plugins.
+Spigradle: a Gradle plugin for developing Paper, BungeeCord and NukkitX plugins.
 
 - `core`: what Spigradle does without Gradle
 - `gradle-plugin`: the tasks and the extensions
@@ -11,16 +11,18 @@ Spigradle: a Gradle plugin for developing Spigot, BungeeCord and NukkitX plugins
 ## Commands
 - Build without tests: `./gradlew assemble`
 - Test: `./gradlew test` (publishes the catalogs it needs by itself; no `publishToMavenLocal`)
-- Regenerate docs: `./gradlew updateTemplateDocs`
+- Update the versions in the docs: `./gradlew updateDocVersions` (`check` fails if they are outdated)
+- Release: see "Release" in `CONTRIBUTING.md`
 
 ## Rules
-- `README.md` and most of `docs/*.md` are generated. Edit `docs/root-templates/` or `docs/templates/`, then run `updateTemplateDocs`.
+- Edit `README.md` and `docs/*.md` directly. Never edit a version in them by hand, `updateDocVersions` finds it by the coordinates in front of it.
+- Never edit `catalog.*.version` in `gradle.properties` by hand, `updateCatalogVersion` compares the catalog with the published one.
 - Start new source files with the copyright header in `CONTRIBUTING.md`, using the current year.
-- After changing `libs.versions.toml`, check the hardcoded versions in `build-logic/docs/src/main/kotlin/spigradle-docs.gradle.kts`.
 
 ## Easy to get wrong
-- `debugSpigot { }` is an extension, not a task. The task is `debug${ProjectName}`.
-- `SpigotExtension.load` is a `Property<String>` (`"STARTUP"` or `"POSTWORLD"`); the `Load` enum was removed.
-- The `paper` and `paper-base` plugins exist in code but are not released.
+- `debugPaper { }` is an extension, not a task. The task is `debug${ProjectName}`.
+- `PaperExtension.load` is a `Property<String>` (`"STARTUP"` or `"POSTWORLD"`); the `Load` enum was removed.
+- The `paper` plugin always generates `plugin.yml`, and `paper-plugin.yml` only if an option that only it has is set (`PaperExtension.hasPaperPluginOptions`). Paper ignores `plugin.yml` if the jar has both, so generating both for everyone would break every plugin with `commands`.
+- `settings.gradle.kts` uses the released `spigot-catalog` on purpose: `scenario-paper` is built with a released Spigradle.
 - The folders `core`, `catalog/*` and `scenario/*` have short names, but their projects are `spigradle-core`, `*-catalog` and `scenario-*`: Gradle silently drops one of two projects with the same group and name.
 - `spigradle-core` must not use Gradle, and what is public there is only for the other modules. `scenario/*` must not use `gradle-plugin`, which bundles their jars.

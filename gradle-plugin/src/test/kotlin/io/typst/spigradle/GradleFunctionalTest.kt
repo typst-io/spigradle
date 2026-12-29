@@ -20,7 +20,7 @@ import io.typst.spigradle.bungee.BungeePlugin
 import io.typst.spigradle.catalog.BungeeDependencies
 import io.typst.spigradle.catalog.PaperDependencies
 import io.typst.spigradle.nukkit.NukkitPlugin
-import io.typst.spigradle.spigot.SpigotPlugin
+import io.typst.spigradle.paper.PaperPlugin
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.intellij.lang.annotations.Language
@@ -82,16 +82,16 @@ class GradleFunctionalTest {
 
     @Test
     fun `main detection task incremental`() {
-        val superclass = SpigotPlugin.spec.pluginDescriptionProperties.first().superclass
+        val superclass = PaperPlugin.spec.pluginDescriptionProperties.first().superclass
         buildFile.writeText(
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
             }
             repositories {
                 mavenCentral()
-                spigotRepos {
+                paperRepos {
                     spigotmc()
                 }
             }
@@ -104,7 +104,7 @@ class GradleFunctionalTest {
                 }
             }
             
-            ${SpigotPlugin.DETECT_ENTRYPOINTS_TASK_NAME} {
+            ${PaperPlugin.DETECT_ENTRYPOINTS_TASK_NAME} {
                 doLast {
                     assert outputFileBySuperclass.get()["$superclass"].getAsFile().text == mainParam
                 }
@@ -132,22 +132,22 @@ class GradleFunctionalTest {
         )
 
         val result = createGradleRunner().withArguments("assemble", "-s", "-i", "-PmainParam=Main").build()
-        assertEquals(TaskOutcome.SUCCESS, result.task(":${SpigotPlugin.DETECT_ENTRYPOINTS_TASK_NAME}")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":${PaperPlugin.DETECT_ENTRYPOINTS_TASK_NAME}")?.outcome)
         println(result.output)
     }
 
     @Test
     fun `main detection task update`() {
-        val superclass = SpigotPlugin.spec.pluginDescriptionProperties.first().superclass
+        val superclass = PaperPlugin.spec.pluginDescriptionProperties.first().superclass
         buildFile.writeText(
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
             }
             repositories {
                 mavenCentral()
-                spigotRepos {
+                paperRepos {
                     spigotmc()
                 }
             }
@@ -159,7 +159,7 @@ class GradleFunctionalTest {
                     languageVersion.set(JavaLanguageVersion.of(21))
                 }
             }
-            ${SpigotPlugin.DETECT_ENTRYPOINTS_TASK_NAME} {
+            ${PaperPlugin.DETECT_ENTRYPOINTS_TASK_NAME} {
                 doLast {
                     assert outputFileBySuperclass.get()["$superclass"].getAsFile().text == mainParam
                 }
@@ -176,7 +176,7 @@ class GradleFunctionalTest {
         )
         assertDoesNotThrow {
             val result = createGradleRunner().withArguments("assemble", "-s", "-i", "-PmainParam=Main").build()
-            assertEquals(TaskOutcome.SUCCESS, result.task(":${SpigotPlugin.DETECT_ENTRYPOINTS_TASK_NAME}")?.outcome)
+            assertEquals(TaskOutcome.SUCCESS, result.task(":${PaperPlugin.DETECT_ENTRYPOINTS_TASK_NAME}")?.outcome)
             println(result.output)
         }
 
@@ -189,12 +189,12 @@ class GradleFunctionalTest {
         """.trimIndent()
         )
         val result = createGradleRunner().withArguments("assemble", "-s", "-i", "-PmainParam=MainB").build()
-        assertEquals(TaskOutcome.SUCCESS, result.task(":${SpigotPlugin.DETECT_ENTRYPOINTS_TASK_NAME}")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":${PaperPlugin.DETECT_ENTRYPOINTS_TASK_NAME}")?.outcome)
         println(result.output)
 
         // step 3: up to date
         val resultB = createGradleRunner().withArguments("assemble", "-s", "-i", "-PmainParam=MainB").build()
-        assertEquals(TaskOutcome.UP_TO_DATE, resultB.task(":${SpigotPlugin.DETECT_ENTRYPOINTS_TASK_NAME}")?.outcome)
+        assertEquals(TaskOutcome.UP_TO_DATE, resultB.task(":${PaperPlugin.DETECT_ENTRYPOINTS_TASK_NAME}")?.outcome)
         println(resultB.output)
     }
 
@@ -204,11 +204,11 @@ class GradleFunctionalTest {
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
             }
             repositories {
                 mavenCentral()
-                spigotRepos {
+                paperRepos {
                     spigotmc()
                 }
             }
@@ -240,11 +240,11 @@ class GradleFunctionalTest {
             """
             plugins {
                 kotlin("jvm") version "2.2.0"
-                id("io.typst.spigradle.spigot")
+                id("io.typst.spigradle.paper")
             }
             repositories {
                 mavenCentral()
-                spigotRepos {
+                paperRepos {
                     spigotmc()                
                 }
             }
@@ -252,7 +252,7 @@ class GradleFunctionalTest {
                 compileOnly("${PaperDependencies.SPIGOT_API.dependency.toGAV()}")
                 implementation(kotlin("stdlib"))
             }
-            spigot {
+            paper {
                 description.set("A test plugin")
             }
             java {
@@ -280,9 +280,9 @@ class GradleFunctionalTest {
             """ 
             plugins {
                 id 'scala'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
             }
-            spigot.main = 'Main'
+            paper.main = 'Main'
             
             scala {
                 scalaVersion = '2.13.12'
@@ -300,12 +300,12 @@ class GradleFunctionalTest {
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
             }
             description 'My awesome plugin'
             version '3.2.1'
-            spigot.main = 'AwesomePlugin'
-            ${SpigotPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME} { doLast {
+            paper.main = 'AwesomePlugin'
+            ${PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME} { doLast {
                 [
                     "main": "AwesomePlugin",
                     "version": project.version,
@@ -314,10 +314,10 @@ class GradleFunctionalTest {
             } }
         """.trimIndent()
         )
-        val result = createGradleRunner().withArguments(SpigotPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME).build()
+        val result = createGradleRunner().withArguments(PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME).build()
         assertEquals(
             TaskOutcome.SUCCESS,
-            result.task(":${SpigotPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
+            result.task(":${PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
         )
     }
 
@@ -378,18 +378,18 @@ class GradleFunctionalTest {
     }
 
     @Test
-    fun `apply both plugins spigot and bungee`() {
+    fun `apply both plugins paper and bungee`() {
         buildFile.writeGroovy(
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
                 id 'io.typst.spigradle.bungee'
             }
             
             repositories {
                 mavenCentral()
-                spigotRepos {
+                paperRepos {
                     spigotmc()                
                 }
                 bungeeRepos {
@@ -403,7 +403,7 @@ class GradleFunctionalTest {
                 compileOnly("${BungeeDependencies.BUNGEECORD_API.dependency.toGAV()}")
             }
             
-            ${SpigotPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME} {
+            ${PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME} {
                 doLast {
                     assert readProperties()["main"] == "Main"
                 }
@@ -431,13 +431,13 @@ class GradleFunctionalTest {
         )
         val result =
             createGradleRunner().withArguments(
-                SpigotPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME,
+                PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME,
                 BungeePlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME,
                 "-i"
             ).build()
         assertEquals(
             TaskOutcome.SUCCESS,
-            result.task(":${SpigotPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
+            result.task(":${PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
         )
         assertEquals(
             TaskOutcome.SUCCESS,
@@ -451,11 +451,11 @@ class GradleFunctionalTest {
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
             }
             repositories {
                 mavenCentral()
-                spigotRepos {
+                paperRepos {
                     spigotmc()
                 }
             }
@@ -483,11 +483,11 @@ class GradleFunctionalTest {
             """
             plugins {
                 kotlin("jvm") version "2.2.20"
-                id("io.typst.spigradle.spigot")
+                id("io.typst.spigradle.paper")
             }
             repositories {
                 mavenCentral()
-                spigotRepos {
+                paperRepos {
                     spigotmc()
                 }
             }

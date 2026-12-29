@@ -45,7 +45,7 @@ class SpigradleProjectTemplateTest {
         platformVersion = version,
         paperApi = paperApi,
         javaVersion = java,
-        spigradleVersion = "4.1.2",
+        spigradleVersion = "5.0.0",
         catalogVersion = "1.1.1",
         commonCatalogVersion = "1.1.0",
         language = language,
@@ -71,16 +71,16 @@ class SpigradleProjectTemplateTest {
     fun `paper kotlin project uses catalogs with the picked versions`() {
         val files = SpigradleProjectTemplate.render(model())
         val settings = files.getValue("settings.gradle.kts")
-        assertTrue(settings, settings.contains("io.typst:spigot-catalog:1.1.1"))
-        assertTrue(settings, settings.contains("version(\"spigradle\", \"4.1.2\")"))
+        assertTrue(settings, settings.contains("io.typst:paper-catalog:1.1.1"))
+        assertTrue(settings, settings.contains("version(\"spigradle\", \"5.0.0\")"))
         assertTrue(settings, settings.contains("version(\"spigot-api\", \"26.4.1.build.74-alpha\")"))
         assertTrue(settings, settings.contains("io.typst:common-catalog:1.1.0"))
         assertTrue(settings, settings.contains("rootProject.name = \"hello-plugin\""))
 
         val build = files.getValue("build.gradle.kts")
-        assertTrue(build, build.contains("alias(spigots.plugins.spigot)"))
-        assertTrue(build, build.contains("compileOnly(spigots.paper.api)"))
-        assertTrue(build, build.contains("debugSpigot"))
+        assertTrue(build, build.contains("alias(papers.plugins.paper)"))
+        assertTrue(build, build.contains("compileOnly(papers.paper.api)"))
+        assertTrue(build, build.contains("debugPaper"))
         assertTrue(build, build.contains("jvmToolchain(25)"))
         assertTrue(build, build.contains("apiVersion"))
         assertTrue(build, build.contains("\"Vault\""))
@@ -144,7 +144,7 @@ class SpigradleProjectTemplateTest {
         assertTrue(build, build.contains("alias(bungees.plugins.bungee)"))
         assertTrue(build, build.contains("shadowJar"))
         assertTrue(build, build.contains("relocate"))
-        assertFalse(build, build.contains("debugSpigot"))
+        assertFalse(build, build.contains("debugPaper"))
         val main = files.entries.single { it.key.endsWith("HelloPlugin.kt") }.value
         assertTrue(main, main.contains("net.md_5.bungee.api.plugin.Plugin"))
     }

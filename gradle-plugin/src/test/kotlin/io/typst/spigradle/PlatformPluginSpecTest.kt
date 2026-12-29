@@ -19,7 +19,6 @@ package io.typst.spigradle
 import io.typst.spigradle.bungee.BungeePlugin
 import io.typst.spigradle.nukkit.NukkitPlugin
 import io.typst.spigradle.paper.PaperPlugin
-import io.typst.spigradle.spigot.SpigotPlugin
 import org.gradle.testfixtures.ProjectBuilder
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,7 +27,7 @@ class PlatformPluginSpecTest {
     @Test
     fun `description tasks belong to their own platform`() {
         val project = ProjectBuilder.builder().build()
-        val specs = listOf(SpigotPlugin.spec, BungeePlugin.spec, NukkitPlugin.spec, PaperPlugin.spec)
+        val specs = listOf(PaperPlugin.spec, BungeePlugin.spec, NukkitPlugin.spec)
 
         for (spec in specs) {
             val ctx = spec.createModuleRegistrationContext(project, project.provider { emptyMap() })

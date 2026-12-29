@@ -46,7 +46,7 @@ internal fun Project.getSubclassDetectionFallbackProperty(
  * This task uses ASM (a bytecode manipulation framework) to scan compiled `.class` files
  * and detect which class extends or implements a specified super-class. It's primarily
  * used to automatically detect plugin main classes (e.g., classes extending `JavaPlugin`
- * for Spigot, `Plugin` for BungeeCord).
+ * for Paper, `Plugin` for BungeeCord).
  *
  * ## How it works
  *
@@ -82,7 +82,7 @@ internal fun Project.getSubclassDetectionFallbackProperty(
  * ## Usage in Spigradle
  *
  * Spigradle automatically registers this task for each platform:
- * - Spigot: Detects subclasses of `org/bukkit/plugin/java/JavaPlugin`
+ * - Paper: Detects subclasses of `org/bukkit/plugin/java/JavaPlugin`
  * - BungeeCord: Detects subclasses of `net/md_5/bungee/api/plugin/Plugin`
  * - NukkitX: Detects subclasses of `cn/nukkit/plugin/PluginBase`
  *

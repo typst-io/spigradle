@@ -6,7 +6,7 @@ dependencyResolutionManagement {
     }
     versionCatalogs {
         create("bungees") {
-            from("io.typst:bungee-catalog:1.0.0")
+            from("io.typst:bungee-catalog:${providers.gradleProperty("spigradle.test.catalog.bungee").get()}")
         }
     }
 }

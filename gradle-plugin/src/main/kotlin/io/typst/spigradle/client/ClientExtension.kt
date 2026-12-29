@@ -28,7 +28,7 @@ import org.gradle.api.provider.Property
  *
  * **Example:**
  * ```groovy
- * debugSpigot {
+ * debugPaper {
  *     version.set("26.1.2")
  *     eula.set(true)
  *     client {
@@ -43,7 +43,7 @@ abstract class ClientExtension {
     /**
      * The Minecraft version of the client, 26.1 or higher.
      *
-     * **Default:** `debugSpigot.version`
+     * **Default:** `debugPaper.version`
      */
     abstract val version: Property<String>
 
@@ -72,7 +72,7 @@ abstract class ClientExtension {
     /**
      * The Java installation to run the client with.
      *
-     * **Default:** `debugSpigot.javaHome`, or a toolchain of Java 25, which the client needs, if that's older
+     * **Default:** `debugPaper.javaHome`, or a toolchain of Java 25, which the client needs, if that's older
      */
     abstract val javaHome: DirectoryProperty
 

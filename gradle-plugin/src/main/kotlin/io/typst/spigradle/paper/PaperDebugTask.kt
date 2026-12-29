@@ -19,9 +19,9 @@ package io.typst.spigradle.paper
 import io.typst.spigradle.client.ClientTask
 import io.typst.spigradle.debug.DebugExtension
 import io.typst.spigradle.debug.DebugTask
-import io.typst.spigradle.spigot.PaperDownloadTask
-import io.typst.spigradle.spigot.PluginDependencyPrepareTask
-import io.typst.spigradle.spigot.SpigotPlugin.Companion.getMinecraftMinimumJavaVersion
+import io.typst.spigradle.paper.PaperDownloadTask
+import io.typst.spigradle.paper.PluginDependencyPrepareTask
+import io.typst.spigradle.paper.PaperPlugin.Companion.getMinecraftMinimumJavaVersion
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 

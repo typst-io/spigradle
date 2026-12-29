@@ -37,9 +37,9 @@ class JavaVersionCheckTest {
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
             }
-            debugSpigot {
+            debugPaper {
                 version = minecraft
                 javaVersion = JavaLanguageVersion.of(java as int)
             }
@@ -65,7 +65,7 @@ class JavaVersionCheckTest {
     fun `newer Java home is enough`() {
         val javaHome = dir.resolve("jdk").apply { mkdirs() }
         javaHome.resolve("release").writeText("JAVA_VERSION=\"25.0.1\"\n")
-        dir.resolve("build.gradle").appendText("\ndebugSpigot.javaHome = file('jdk')\n")
+        dir.resolve("build.gradle").appendText("\ndebugPaper.javaHome = file('jdk')\n")
 
         val result = runner("26.1.2", 21).build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":preparePluginDependencies")?.outcome)

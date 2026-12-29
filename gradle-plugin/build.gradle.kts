@@ -52,6 +52,8 @@ dependencies {
     testImplementation(libs.asm)
     testImplementation(gradleTestKit())
     testImplementation("io.typst:catalog")
+    // only its own classes, not Dokka
+    testImplementation("io.typst:docs") { isTransitive = false }
 }
 
 configurations {
@@ -78,9 +80,10 @@ tasks {
         }
         // the test projects resolve the catalogs from this repository, published by `SpigradleCatalogPublishPlugin`
         val testRepo = isolated.rootProject.projectDirectory.dir("build/spigradle-test-repo")
-        dependsOn(listOf("spigot", "bungee", "nukkit", "common").map {
-            ":$it-catalog:publishAllPublicationsToSpigradleTestRepository"
-        })
+        for (name in listOf("paper", "bungee", "nukkit", "common")) {
+            dependsOn(":$name-catalog:publishAllPublicationsToSpigradleTestRepository")
+            systemProperty("spigradle.test.catalog.$name", project.property("catalog.$name.version")!!)
+        }
         systemProperty("spigradle.test.repo", testRepo.asFile.toURI().toString())
         jvmArgumentProviders.add(CommandLineArgumentProvider {
             listOf("-Dspigradle.test.scenario.java=${scenarioJava.get().metadata.installationPath}")
@@ -99,6 +102,23 @@ tasks {
 
     assemble {
         dependsOn(writeVersionFile)
+    }
+
+    // each release of Spigradle also changes the catalogs, since they have its version
+    val updateCatalogVersions = listOf("paper", "bungee", "nukkit", "common").map { ":$it-catalog:updateCatalogVersion" }
+    named("updateDocVersions") {
+        mustRunAfter(updateCatalogVersions)
+    }
+    val updateVersions = register("updateVersions") {
+        group = "publishing"
+        description = "Updates the versions of the catalogs, and all the versions in the docs"
+        dependsOn(updateCatalogVersions, "updateDocVersions")
+    }
+    named("spigradleDocsJar") {
+        mustRunAfter("updateDocVersions")
+    }
+    named("publishPlugins") {
+        dependsOn(updateVersions)
     }
 
     dokka {

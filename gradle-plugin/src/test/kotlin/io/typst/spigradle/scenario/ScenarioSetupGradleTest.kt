@@ -46,17 +46,17 @@ class ScenarioSetupGradleTest {
                 """
                 plugins {
                     id 'java'
-                    id 'io.typst.spigradle.spigot'
+                    id 'io.typst.spigradle.paper'
                 }
-                spigot {
+                paper {
                     main = 'demo.Main'
                 }
-                debugSpigot {
+                debugPaper {
                     version.set('1.21.8')
                     eula.set(true)
                     client {
                         // Java 25 may not be installed
-                        javaHome = debugSpigot.javaHome
+                        javaHome = debugPaper.javaHome
                     }
                 }
                 // not the one of who runs the tests

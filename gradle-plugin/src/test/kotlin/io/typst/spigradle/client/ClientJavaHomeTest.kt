@@ -16,7 +16,7 @@
 package io.typst.spigradle.client
 
 import io.typst.spigradle.debug.DebugExtension
-import io.typst.spigradle.spigot.SpigotPlugin
+import io.typst.spigradle.paper.PaperPlugin
 import org.gradle.api.plugins.ExtensionAware
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.testfixtures.ProjectBuilder
@@ -49,7 +49,7 @@ class ClientJavaHomeTest {
     fun `java home of the server is used if it's new enough, whatever javaVersion is`() {
         val project = ProjectBuilder.builder().withProjectDir(dir.resolve("project").apply { mkdirs() }).build()
         project.pluginManager.apply("java")
-        project.pluginManager.apply(SpigotPlugin::class.java)
+        project.pluginManager.apply(PaperPlugin::class.java)
         val debug = project.extensions.getByType(DebugExtension::class.java)
         val home = javaHome("jdk", "JAVA_VERSION=\"25.0.1\"\n")
         debug.javaVersion.set(JavaLanguageVersion.of(17))

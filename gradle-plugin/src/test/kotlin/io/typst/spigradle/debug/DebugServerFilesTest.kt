@@ -42,13 +42,13 @@ class DebugServerFilesTest {
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
             }
             version = providers.gradleProperty('v').getOrElse('1.0')
-            spigot {
+            paper {
                 main = 'Main'
             }
-            debugSpigot {
+            debugPaper {
                 version = '1.20.1' // needs only Java 17
                 eula = providers.gradleProperty('eula').getOrElse('true').toBoolean()
             }

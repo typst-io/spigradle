@@ -186,20 +186,38 @@ internal fun registerDescGenTask(
     detectionTask.configure {
         group = ctx.platformName
     }
-    val generatedResourceDir = project.layout.buildDirectory.dir(YamlGenerate.getGeneratedResourceDir(ctx.platformName))
+    val generationTask = registerYamlGenerateTask(project, ctx, detectionTask, project.provider { true })
+    return detectionTask to generationTask
+}
+
+/**
+ * Registers the task that generates [ModuleRegistrationContext.descFileName], and puts the file into the jar.
+ *
+ * @param isEnabled whether the file is generated. If not, the one of an earlier build doesn't get into the jar either
+ */
+internal fun registerYamlGenerateTask(
+    project: Project,
+    ctx: ModuleRegistrationContext,
+    detectionTask: TaskProvider<SubclassDetection>,
+    isEnabled: Provider<Boolean>,
+    resourceDirName: String = ctx.platformName,
+): TaskProvider<YamlGenerate> {
+    val generatedResourceDir = project.layout.buildDirectory.dir(YamlGenerate.getGeneratedResourceDir(resourceDirName))
     val generationTask = project.tasks.register(ctx.generateDescriptionTaskName, YamlGenerate::class) {
         group = ctx.platformName
         inputs.files(ctx.getDetectionOutputFiles()).withPathSensitivity(PathSensitivity.NONE)
         setDescriptionProperties(ctx)
         outputFiles.from(generatedResourceDir.map { it.file(ctx.descFileName) })
+        onlyIf("${ctx.descFileName} is needed") { isEnabled.get() }
     }
     // Task ordering part, YamlGenerate `depends` on detection, the resource dir `builtBy` generationTask
     generationTask.configure { dependsOn(detectionTask) }
     project.pluginManager.withPlugin("java") {
         val sourcesSets = project.extensions.getByType(SourceSetContainer::class)
+        val resourceDirs = isEnabled.zip(generatedResourceDir) { enabled, dir -> if (enabled) listOf(dir) else emptyList() }
         sourcesSets.named("main") {
-            resources.srcDir(project.files(generatedResourceDir).builtBy(generationTask))
+            resources.srcDir(project.files(resourceDirs).builtBy(generationTask))
         }
     }
-    return detectionTask to generationTask
+    return generationTask
 }

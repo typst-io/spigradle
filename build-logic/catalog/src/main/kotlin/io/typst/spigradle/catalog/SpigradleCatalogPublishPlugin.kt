@@ -21,6 +21,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.catalog.CatalogPluginExtension
 import org.gradle.api.publish.PublishingExtension
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 
 // used from `*-catalog` modules
 class SpigradleCatalogPublishPlugin : Plugin<Project> {
@@ -36,6 +37,8 @@ class SpigradleCatalogPublishPlugin : Plugin<Project> {
                 url = project.isolated.rootProject.projectDirectory.dir("build/spigradle-test-repo").asFile.toURI()
             }
         }
+
+        registerVersionTasks(project)
 
         // configure after the user's configuration, because there's no lazy property in versionCatalog
         project.afterEvaluate {
@@ -80,6 +83,50 @@ class SpigradleCatalogPublishPlugin : Plugin<Project> {
                     plugin(dep.label, dep.id).versionRef(dep.version.label)
                 }
             }
+        }
+    }
+
+    /**
+     * The version of a catalog has to be raised whenever its content changes, e.g. with each release of Spigradle, and only
+     * then. A published version can't be replaced, so it's checked before each publication.
+     */
+    private fun registerVersionTasks(project: Project) {
+        val lock = project.gradle.sharedServices.registerIfAbsent("gradlePropertiesLock", GradlePropertiesLock::class.java) {
+            maxParallelUsages.set(1)
+        }
+        project.tasks.withType(CatalogVersionTask::class.java).configureEach {
+            dependsOn("generateCatalogAsToml")
+            catalogFile.set(project.layout.buildDirectory.file("version-catalog/libs.versions.toml"))
+            groupId.set(project.provider { project.group.toString() })
+            artifactId.set(project.name)
+            propertyName.set("catalog.${project.name.removeSuffix("-catalog")}.version")
+            // they can be replaced to test the tasks
+            repository.set(project.providers.gradleProperty("catalog.repository").orElse("https://repo1.maven.org/maven2"))
+        }
+        project.tasks.register("updateCatalogVersion", UpdateCatalogVersionTask::class.java) {
+            propertiesFile.set(project.isolated.rootProject.projectDirectory.file("gradle.properties"))
+            usesService(lock)
+        }
+        val check = project.tasks.register("checkCatalogVersion", CheckCatalogVersionTask::class.java) {
+            catalogVersion.set(project.provider { project.version.toString() })
+            pluginRepository.set(
+                project.providers.gradleProperty("plugin.repository").orElse("https://plugins.gradle.org/m2")
+            )
+            resultFile.set(project.layout.buildDirectory.file("version-catalog/publication.txt"))
+        }
+        val publications = project.tasks.withType(PublishToMavenRepository::class.java)
+            .matching { !it.name.endsWith("ToSpigradleTestRepository") }
+        publications.configureEach {
+            dependsOn(check)
+            val resultFile = check.flatMap { it.resultFile }
+            onlyIf("the catalog has changed since the published version") {
+                resultFile.get().asFile.readText() == CheckCatalogVersionTask.NEEDED
+            }
+        }
+        project.tasks.register("publishCatalog") {
+            group = "publishing"
+            description = "Publishes the catalog unless the same content is published already"
+            dependsOn(publications)
         }
     }
 }

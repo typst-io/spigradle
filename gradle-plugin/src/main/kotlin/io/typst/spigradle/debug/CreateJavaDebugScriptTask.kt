@@ -70,7 +70,7 @@ private val BATCH_SPECIAL_CHARACTER = Regex("[\"&|<>()^]")
 /**
  * Generates platform-specific starter scripts for running the debug server.
  *
- * This task creates two script files to launch the Paper/Spigot server JAR:
+ * This task creates two script files to launch the Paper server JAR:
  * - `starter.bat` for Windows (batch script)
  * - `starter` for Unix-like systems (bash script with executable permissions)
  *
@@ -144,7 +144,7 @@ abstract class CreateJavaDebugScriptTask : DefaultTask() {
     /**
      * Program arguments to pass to the server JAR.
      *
-     * These are arguments specific to the Paper/Spigot server (e.g., `--nogui`, `--world world_name`).
+     * These are arguments specific to the Paper server (e.g., `--nogui`, `--world world_name`).
      */
     @get:Input
     abstract val programArgs: ListProperty<String>
@@ -152,7 +152,7 @@ abstract class CreateJavaDebugScriptTask : DefaultTask() {
     /**
      * The path to the server JAR file to execute.
      *
-     * Typically points to the downloaded Paper/Spigot JAR in the global cache.
+     * Typically points to the downloaded Paper JAR in the global cache.
      */
     @get:Input
     abstract val jarFile: Property<String>

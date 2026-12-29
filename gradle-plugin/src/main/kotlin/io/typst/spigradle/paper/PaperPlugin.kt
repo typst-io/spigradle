@@ -16,23 +16,85 @@
 
 package io.typst.spigradle.paper
 
-import io.typst.spigradle.PlatformPluginSpec
-import io.typst.spigradle.PluginDescriptionProperty
+import io.typst.spigradle.*
+import io.typst.spigradle.client.ClientExtension
+import io.typst.spigradle.client.ClientTask
 import io.typst.spigradle.debug.DebugExtension
 import io.typst.spigradle.debug.DebugRegistrationContext
 import io.typst.spigradle.paper.PaperBasePlugin.Companion.PLATFORM_NAME
-import io.typst.spigradle.propertyPlugin
-import io.typst.spigradle.registerDescGenTask
+import io.typst.spigradle.scenario.ScenarioSetupTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.attributes.Usage
 import org.gradle.api.plugins.JavaBasePlugin
-import org.gradle.api.provider.Provider
+import org.gradle.api.plugins.JavaPlugin
+import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Jar
 
-// NOTE: won't release yet until the paper-plugin.yml becomes stable.
+/**
+ * The Paper plugin that provides:
+ *
+ * Applies plugins:
+ * - java-base([JavaBasePlugin])
+ * - io.typst.spigradle.paper-base([PaperBasePlugin])
+ *
+ * Optional plugins:
+ * - java: You must manually apply it if you develop a pure java project.
+ * - org.jetbrains.gradle.plugin.idea-ext (recommended for IntelliJ IDEA) **Important:** Only applies on the root project
+ *
+ * Dependency configurations:
+ * - compileOnlyPaper: Compile only dependencies that will be exported to plugin.yml libraries.
+ * - paperLibrariesClasspath: Resolvable view of compileOnlyPaper for generating plugin.yml libraries.
+ *
+ * Tasks:
+ * - generatePaperPluginDescription([io.typst.spigradle.YamlGenerate]): task to generate `plugin.yml`.
+ * - generatePaperPluginYaml([io.typst.spigradle.YamlGenerate]): task to generate `paper-plugin.yml`, only if an option that only it has is set, see [PaperExtension].
+ * - detectPaperEntrypoints([io.typst.spigradle.SubclassDetection]): task to detect the main class.
+ *
+ * Tasks for debugging:
+ * - debugProjectName([Task][org.gradle.api.Task]): task to start the server in a new terminal window with the server platform (Paper). The debug directory is `$PROJECT_HOME/.gradle/spigradle-debug/${platform}`
+ *   - dependsOn: prepareProjectName`
+ * - cleanDebugProjectName([Delete][org.gradle.api.tasks.Delete]): task to clean the project's debug directory
+ * - cleanCachePaper([Delete][org.gradle.api.tasks.Delete]): task to clean the global cached `paper.jar` file
+ *
+ * Tasks for the client, configured by `debugPaper.client`([ClientExtension]):
+ * - runClient([io.typst.spigradle.client.ClientRunTask]): task to run only the Minecraft client. The game directory is `$PROJECT_HOME/.gradle/spigradle-debug/client`
+ *   - dependsOn: `downloadClient`
+ * - downloadClient([io.typst.spigradle.client.ClientDownloadTask]): task to download the client and the mods it needs. The download path is `$GRADLE_USER_HOME/spigradle-debug-jars/client`
+ * - cleanCacheClient([Delete][org.gradle.api.tasks.Delete]): task to clean the global cached clients
+ *
+ * Tasks for scenarios:
+ * - setupScenario([ScenarioSetupTask]): task to let an AI tool test the plugin on the debug server with the client. It installs the SDK, and the skill for the AI tools, e.g. in `.claude/skills` of the root project
+ *
+ * Trivial tasks for debugging:
+ * - preparePluginDependencies([PluginDependencyPrepareTask]): task to download the plugin dependencies
+ * - copyArtifactJar([org.gradle.api.tasks.Copy]): task to copy the project artifact JAR, writes `eula.txt`.
+ * - downloadPaper([PaperDownloadTask]): task to download the latest build of the version. The download path is `$GRADLE_USER_HOME/spigradle-debug-jars/${platform}/$version/${platform}.jar`
+ * - createJavaDebugScript([io.typst.spigradle.debug.CreateJavaDebugScriptTask]): writes a script file to run the server on Windows/Unix
+ * - prepareProjectName([org.gradle.api.Task]): A lifecycle task to prepare debugs
+ *   - dependsOn: `downloadPaper`, `copyArtifactJar`, `createJavaDebugScript`, `preparePluginDependencies`
+ *
+ * IDEA run configurations (NOTE: These are only generated if the plugin `org.jetbrains.gradle.plugin.idea-ext` applied):
+ * - Debug$ProjectName: `Remote JVM Debug` configuration
+ *     - port: [DebugExtension.jvmDebugPort]
+ * - Run$ProjectName: `JAR Application` configuration that you can run or debug from the Run/Debug button UI
+ *     - beforeRun: Gradle task `prepareProjectName`
+ *     - NOTE: You need to click the Refresh Gradle Project button in IDEA if you change the debugPaper extension.
+ */
 class PaperPlugin : Plugin<Project> {
     companion object {
         internal val spec: PlatformPluginSpec = PlatformPluginSpec(
+            PLATFORM_NAME,
+            "plugin.yml",
+            listOf(
+                PluginDescriptionProperty("main", "org/bukkit/plugin/java/JavaPlugin", mandatory = true)
+            )
+        )
+
+        /**
+         * `paper-plugin.yml`, which is generated in addition to the one of [spec].
+         */
+        internal val paperPluginSpec: PlatformPluginSpec = PlatformPluginSpec(
             PLATFORM_NAME,
             "paper-plugin.yml",
             listOf(
@@ -47,82 +109,162 @@ class PaperPlugin : Plugin<Project> {
         val GENERATE_PLUGIN_DESCRIPTION_TASK_NAME: String = spec.generateDescriptionTaskName
 
         @JvmStatic
+        val GENERATE_PAPER_PLUGIN_YAML_TASK_NAME: String = "generatePaperPluginYaml"
+
+        @JvmStatic
         val DETECT_ENTRYPOINTS_TASK_NAME: String = spec.detectEntrypointsTaskName
 
-        internal fun createPaperDebugRegistrationContext(
-            project: Project,
-            depend: Provider<Set<String>>,
-            softDepend: Provider<Set<String>>,
-            extensionName: String,
-        ): PaperDebugRegistrationContext {
-            val debugExtension = project.extensions.getByType(DebugExtension::class.java)
-            val javaPlugin = project.propertyPlugin("java")
-            val jarFile = javaPlugin.flatMap {
-                val jarFile = project.tasks.named("jar", Jar::class.java).flatMap { it.archiveFile }
-                debugExtension.jarFile.convention(jarFile)
+        @JvmStatic
+        val COMPILE_ONLY_PAPER_CONFIGURATION_NAME: String = "compileOnlyPaper"
+
+        @JvmStatic
+        val PAPER_LIBRARIES_CLASSPATH_CONFIGURATION_NAME: String = "paperLibrariesClasspath"
+
+        /**
+         * @return the lowest version of Java that Minecraft [semVer] runs with, or 0 if [semVer] isn't a known form
+         */
+        internal fun getMinecraftMinimumJavaVersion(semVer: String): Int {
+            // drop the pre-release suffix, e.g. 1.21.4-pre1, 26.4-rc-2
+            val versions = semVer.substringBefore("-").split(".").map { it.toIntOrNull() ?: return 0 }
+            val major = versions[0]
+            val minor = versions.getOrNull(1) ?: return 0
+            val fix = versions.getOrNull(2) ?: 0
+            // NOTE: required consistent maintenance
+            return if (major == 1) {
+                if (minor <= 16) {
+                    // https://www.minecraftforum.net/forums/minecraft-java-edition/discussion/3041524-help-will-this-laptop-play-java
+                    8
+                } else if (minor <= 17) {
+                    // https://www.minecraft.net/en-us/article/minecraft-snapshot-21w19a
+                    16
+                } else if (minor < 20 || (minor == 20 && fix <= 4)) {
+                    // https://www.minecraft.net/en-us/article/minecraft-1-18-pre-release-2
+                    17
+                } else {
+                    // https://www.minecraft.net/en-us/article/minecraft-snapshot-24w14a
+                    21
+                }
+            } else {
+                25
             }
-            val subCtx = DebugRegistrationContext(
-                PLATFORM_NAME,
-                debugExtension.version,
-                "",
-                "plugins",
-                jarFile,
-                debugExtension.jvmArgs,
-                debugExtension.programArgs,
-                debugExtension.jvmDebugPort,
-                debugExtension.javaHome.map { it.file("bin/java") },
-                false,
-                debugExtension.eula,
-                extensionName = extensionName,
-            )
-            return PaperDebugRegistrationContext(
-                subCtx,
-                depend,
-                softDepend
-            )
+        }
+
+        internal fun createModuleRegistrationContext(project: Project): ModuleRegistrationContext {
+            val extension = project.extensions.getByType(PaperExtension::class.java)
+            return spec.createModuleRegistrationContext(project, project.provider { extension.toMap() })
         }
 
         internal fun createPaperDebugRegistrationContext(
             project: Project,
         ): PaperDebugRegistrationContext {
             val extension = project.extensions.getByType(PaperExtension::class.java)
-            // the defaults of paper-plugin.yml: https://docs.papermc.io/paper/dev/getting-started/paper-plugins/#dependency-declaration
-            fun isRequiredBefore(dependency: PaperPluginDependency): Boolean =
-                dependency.load.getOrElse("OMIT") == "BEFORE" && dependency.required.getOrElse(true)
-            val depend = project.provider {
-                extension.serverDependencies.flatMap {
-                    if (isRequiredBefore(it)) {
-                        listOf(it.name)
-                    } else emptyList()
-                }.toSet()
+            val debugExtension = project.extensions.getByType(DebugExtension::class.java)
+            val jarFile = project.propertyPlugin("java").flatMap {
+                debugExtension.jarFile.convention(
+                    project.tasks.named("jar", Jar::class.java).flatMap { it.archiveFile }
+                )
             }
-            val softDepend = project.provider {
-                extension.serverDependencies.flatMap {
-                    if (!isRequiredBefore(it)) {
-                        listOf(it.name)
-                    } else emptyList()
-                }.toSet()
+            return PaperDebugRegistrationContext(
+                DebugRegistrationContext(
+                    PLATFORM_NAME,
+                    debugExtension.version,
+                    "",
+                    "plugins",
+                    jarFile,
+                    debugExtension.jvmArgs,
+                    debugExtension.programArgs,
+                    debugExtension.jvmDebugPort,
+                    debugExtension.javaHome.map { it.file("bin/java") },
+                    false,
+                    debugExtension.eula,
+                ),
+                depend = project.provider { extension.findRequiredPlugins() },
+                softDepend = project.provider { extension.findOptionalPlugins() },
+            )
+        }
+
+        /**
+         * Paper reads only `paper-plugin.yml` from a jar that has both files, so it's only generated for who needs it.
+         */
+        private fun registerPaperPluginYamlTask(
+            project: Project,
+            extension: PaperExtension,
+            detectionTask: TaskProvider<SubclassDetection>,
+        ) {
+            val isEnabled = project.provider { extension.hasPaperPluginOptions() }
+            val ctx = paperPluginSpec.createModuleRegistrationContext(
+                project, project.provider { extension.toPaperPluginMap() }, mapOf(
+                    "bootstrapper" to extension.enableBootstrapper,
+                    "loader" to extension.enableLoader,
+                )
+            ).copy(generateDescriptionTaskName = GENERATE_PAPER_PLUGIN_YAML_TASK_NAME)
+            detectionTask.configure {
+                // it has the main class too, which both files need
+                outputFileBySuperclass.set(ctx.getOutputFileBySuperclass())
             }
-            return createPaperDebugRegistrationContext(project, depend, softDepend, "debugPaper")
+            val ignoredOptions = project.provider { extension.findOptionsIgnoredByPaperPlugin() }
+            registerYamlGenerateTask(project, ctx, detectionTask, isEnabled, "paper-plugin").configure {
+                description = "Generates paper-plugin.yml if an option that only it has is set"
+                doFirst {
+                    val ignored = ignoredOptions.get()
+                    if (ignored.isNotEmpty()) {
+                        logger.warn(
+                            "[Spigradle] Paper will ignore ${ignored.joinToString(" and ")} of the paper extension: it reads only " +
+                                    "paper-plugin.yml, which has no such options, if the jar has one. It's generated because " +
+                                    "of an option that only it has, e.g. bootstrapper. " +
+                                    "See https://docs.papermc.io/paper/dev/getting-started/paper-plugins/"
+                        )
+                    }
+                }
+            }
         }
     }
 
     override fun apply(project: Project) {
+        // apply base plugins
         project.pluginManager.apply(JavaBasePlugin::class.java)
         project.pluginManager.apply(PaperBasePlugin::class.java)
 
-        val ext = project.extensions.getByType(PaperExtension::class.java)
+        // configure extension
+        val extension = project.extensions.getByType(PaperExtension::class.java)
 
-        val ctx = spec.createModuleRegistrationContext(
-            project, project.provider {
-                ext.toMap()
-            }, mapOf(
-                "bootstrapper" to ext.enableBootstrapper,
-                "loader" to ext.enableLoader
-            )
-        )
-        registerDescGenTask(project, ctx)
+        project.pluginManager.withPlugin("java") {
+            // register configuration: https://docs.gradle.org/current/userguide/declaring_configurations.html#sec:defining-custom-configurations
+            val compileOnlyPaper = project.configurations.create(COMPILE_ONLY_PAPER_CONFIGURATION_NAME).apply {
+                isCanBeConsumed = false
+                isCanBeResolved = false
+                description = "Compile only dependencies that will be exported to plugin.yml libraries."
+            }
+            project.configurations.named(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME).configure {
+                extendsFrom(compileOnlyPaper)
+            }
+            val paperLibrariesClasspath =
+                project.configurations.create(PAPER_LIBRARIES_CLASSPATH_CONFIGURATION_NAME).apply {
+                    isCanBeConsumed = false
+                    isCanBeResolved = true
+                    isTransitive = false
+                    extendsFrom(compileOnlyPaper)
+                    description =
+                        "Resolvable view of ${COMPILE_ONLY_PAPER_CONFIGURATION_NAME} for generating plugin.yml libraries."
+
+                    attributes {
+                        attribute(Usage.USAGE_ATTRIBUTE, project.objects.named(Usage::class.java, Usage.JAVA_API))
+                    }
+                }
+            val pluginLibsProp = project.provider {
+                paperLibrariesClasspath.toGAVStrings()
+            }
+            extension.libraries.convention(pluginLibsProp)
+        }
+
+        // configure tasks
+        val ctx = spec.createModuleRegistrationContext(project, project.provider { extension.toMap() })
+        val (detectionTask) = registerDescGenTask(project, ctx)
+        registerPaperPluginYamlTask(project, extension, detectionTask)
         val debugCtx = createPaperDebugRegistrationContext(project)
         PaperDebugTask.register(project, debugCtx)
+        val clientExtension = ClientTask.createExtension(project, project.extensions.getByType(DebugExtension::class.java))
+        ClientTask.register(project, debugCtx.ctx, clientExtension)
+        ScenarioSetupTask.register(project, debugCtx.ctx)
     }
 }

@@ -17,12 +17,21 @@
 package io.typst.spigradle.paper
 
 import io.typst.spigradle.debug.DebugExtension
-import io.typst.spigradle.spigot.PaperRepositoryExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.ExtensionAware
 import org.gradle.kotlin.dsl.create
 
+/**
+ * The Paper base plugin that provides:
+ *
+ * Extensions (configuration blocks, NOT tasks):
+ * - paper([PaperExtension]): extension for `plugin.yml` and `paper-plugin.yml`
+ * - repositories#paperRepos([PaperRepositoryExtension]): extension for Paper repository DSL.
+ * - debugPaper([DebugExtension]): extension for Paper debugging (configures `debug${ProjectName}` task)
+ *     - jvmArgs: defaults to `-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:${jvmDebugPort}`
+ *     - programArgs: defaults to `nogui`
+ */
 class PaperBasePlugin : Plugin<Project> {
     companion object {
         @JvmStatic

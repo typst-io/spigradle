@@ -17,7 +17,6 @@
 package io.typst.spigradle.debug
 
 import io.typst.spigradle.paper.PaperPlugin
-import io.typst.spigradle.spigot.SpigotPlugin
 import org.gradle.testfixtures.ProjectBuilder
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,18 +24,15 @@ import kotlin.test.assertEquals
 class DebugExtensionTest {
     @Test
     fun `debugger can connect only from the same machine by default`() {
-        for (plugin in listOf(SpigotPlugin::class.java, PaperPlugin::class.java)) {
-            val project = ProjectBuilder.builder().build()
-            project.pluginManager.apply("java")
-            project.pluginManager.apply(plugin)
-            val debug = project.extensions.getByType(DebugExtension::class.java)
-            debug.jvmDebugPort.set(5006)
+        val project = ProjectBuilder.builder().build()
+        project.pluginManager.apply("java")
+        project.pluginManager.apply(PaperPlugin::class.java)
+        val debug = project.extensions.getByType(DebugExtension::class.java)
+        debug.jvmDebugPort.set(5006)
 
-            assertEquals(
-                listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5006"),
-                debug.jvmArgs.get(),
-                plugin.simpleName
-            )
-        }
+        assertEquals(
+            listOf("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5006"),
+            debug.jvmArgs.get()
+        )
     }
 }

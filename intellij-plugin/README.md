@@ -19,19 +19,19 @@ Tools for Minecraft plugins built with [Spigradle](https://github.com/typst-io/s
 
 | Field                        | Notes                                                                                                                       |
 |------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
-| Platform                     | Paper (the Spigradle `spigot` plugin with `paper-api`), BungeeCord or NukkitX                                               |
+| Platform                     | Paper (the Spigradle `paper` plugin with `paper-api`), BungeeCord or NukkitX                                                |
 | Version                      | Paper from `fill.papermc.io` (pre-releases optional), BungeeCord from Maven Central (+ snapshots), NukkitX from opencollab |
 | Spigradle                    | Versions of `io.typst.spigradle` on the Gradle Plugin Portal                                                                |
 | Language, JDK                | Java or Kotlin; the Java toolchain follows the game version (Paper's `java.version.minimum`)                               |
 | Main class                   | Derived from the group and artifact IDs                                                                                     |
 | typst-io libraries (Paper)   | command, view, inventory, bukkit-serialization; hover for requirements, options needing a newer Java or Kotlin are disabled |
-| Debug server (Paper)         | `debugSpigot { version; eula }` and the idea-ext Run/Debug configurations                                                   |
+| Debug server (Paper)         | `debugPaper { version; eula }` and the idea-ext Run/Debug configurations                                                    |
 | Sample code, Git             | a command and, with the view library, a `MenuView` that can be previewed                                                    |
 | Plugin description           | collapsed by default: description, authors, website, depend, softdepend, `api-version` (Paper) or `api` (NukkitX)          |
 
-The generated build uses the Kotlin DSL and the typst-io version catalogs (`spigots`, `bungees`, `nukkits`, `commons`),
+The generated build uses the Kotlin DSL and the typst-io version catalogs (`papers`, `bungees`, `nukkits`, `commons`),
 with the picked versions set through `version(...)` in `settings.gradle.kts`. On Paper the libraries go to
-`compileOnlySpigot`, so the server downloads them through `plugin.yml` `libraries`. On BungeeCord and NukkitX the Kotlin
+`compileOnlyPaper`, so the server downloads them through `plugin.yml` `libraries`. On BungeeCord and NukkitX the Kotlin
 runtime is shaded and relocated instead.
 
 Version lists are cached for 30 minutes, and the last good response is kept, so the wizard also works offline.

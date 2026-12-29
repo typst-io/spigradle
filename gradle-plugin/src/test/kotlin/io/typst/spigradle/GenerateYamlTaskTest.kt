@@ -1,7 +1,7 @@
 package io.typst.spigradle
 
-import io.typst.spigradle.spigot.SpigotExtension
-import io.typst.spigradle.spigot.SpigotPlugin
+import io.typst.spigradle.paper.PaperExtension
+import io.typst.spigradle.paper.PaperPlugin
 import org.gradle.kotlin.dsl.create
 import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.support.normaliseLineSeparators
@@ -35,10 +35,10 @@ class GenerateYamlTaskTest {
 
     @Test
     fun `simple serialization`() {
-        val extension = project.extensions.create<SpigotExtension>("spigot", project).apply {
+        val extension = project.extensions.create<PaperExtension>("paper", project).apply {
             main.set("SpigradleMain")
         }
-        val ctx = SpigotPlugin.createModuleRegistrationContext(project)
+        val ctx = PaperPlugin.createModuleRegistrationContext(project)
         yamlTask.apply {
             setDescriptionProperties(ctx)
             outputFiles.from(file)
@@ -53,7 +53,7 @@ class GenerateYamlTaskTest {
 
     @Test
     fun `detail serialization`() {
-        val ext = project.extensions.create<SpigotExtension>("spigot", project).apply {
+        val ext = project.extensions.create<PaperExtension>("paper", project).apply {
             main.set("io.typst.spigradle.Main")
             name.set("Spigradle")
             version.set("1.1")
@@ -92,14 +92,14 @@ class GenerateYamlTaskTest {
                 }
             }
         }
-        val ctx = SpigotPlugin.createModuleRegistrationContext(project)
+        val ctx = PaperPlugin.createModuleRegistrationContext(project)
         yamlTask.apply {
             outputFiles.from(file)
             setDescriptionProperties(ctx)
             generate()
         }
         val expected =
-            javaClass.getResourceAsStream("/spigot/plugin.yml").bufferedReader().readText().normaliseLineSeparators()
+            javaClass.getResourceAsStream("/paper/plugin.yml").bufferedReader().readText().normaliseLineSeparators()
         assertEquals(expected, file.readText())
     }
 }

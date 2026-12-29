@@ -42,6 +42,6 @@ class ClientRemoteTaskTest {
         task.version.set("1.21.8")
         val message = assertFailsWith<GradleException> { task.download() }.message.orEmpty()
         assertContains(message, "Minecraft 26.1 or higher, but its version is 1.21.8")
-        assertContains(message, "debugSpigot.client.version")
+        assertContains(message, "debugPaper.client.version")
     }
 }

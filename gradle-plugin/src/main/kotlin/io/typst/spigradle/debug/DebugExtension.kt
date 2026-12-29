@@ -28,17 +28,17 @@ import org.gradle.jvm.toolchain.JavaToolchainService
 import javax.inject.Inject
 
 /**
- * Configuration extension for the Spigot debug system.
+ * Configuration extension for the Paper debug system.
  *
- * **Important:** `debugSpigot` is a configuration extension block, NOT a Gradle task.
+ * **Important:** `debugPaper` is a configuration extension block, NOT a Gradle task.
  * The actual task that runs the debug server is named `debug${ProjectName}` (e.g., `debugMyPlugin`).
  *
- * This extension allows you to configure the local Paper/Spigot server used for debugging
+ * This extension allows you to configure the local Paper server used for debugging
  * your plugin. It controls server download, EULA acceptance, JVM settings, and debug options.
  *
  * **Example usage:**
  * ```groovy
- * debugSpigot {
+ * debugPaper {
  *     version.set("1.21.8")
  *     eula.set(true)
  *     jvmDebugPort.set(5005)
@@ -49,7 +49,7 @@ import javax.inject.Inject
  *
  * **Running the debug server:**
  * ```bash
- * ./gradlew debugMyPlugin  // NOT debugSpigot!
+ * ./gradlew debugMyPlugin  // NOT debugPaper!
  * ```
  *
  * **Note:** To add custom arguments while keeping defaults (Gradle 8.7+):
@@ -126,7 +126,7 @@ abstract class DebugExtension @Inject constructor(project: Project) {
      * downloadSoftDepend.set(true)
      * ```
      *
-     * @see io.typst.spigradle.spigot.PluginDependencyPrepareTask
+     * @see io.typst.spigradle.paper.PluginDependencyPrepareTask
      */
     abstract val downloadSoftDepend: Property<Boolean>
 
@@ -153,7 +153,7 @@ abstract class DebugExtension @Inject constructor(project: Project) {
      * jvmArgs.set(["-Xmx2G"])    // convention lost
      * ```
      *
-     * @see io.typst.spigradle.spigot.SpigotPlugin
+     * @see io.typst.spigradle.paper.PaperPlugin
      * @see <a href="https://docs.gradle.org/8.7/release-notes.html">Gradle 8.7 Release Notes</a>
      */
     abstract val jvmArgs: ListProperty<String>
@@ -236,14 +236,14 @@ abstract class DebugExtension @Inject constructor(project: Project) {
      *
      * **Example with paperweight-userdev:**
      * ```kotlin
-     * debugSpigot {
+     * debugPaper {
      *     jarFile = tasks.reobfJar.flatMap { it.outputJar }
      * }
      * ```
      *
      * **Example with Shadow plugin:**
      * ```kotlin
-     * debugSpigot {
+     * debugPaper {
      *     jarFile = tasks.shadowJar.flatMap { it.archiveFile }
      * }
      * ```

@@ -9,11 +9,14 @@ import kotlin.test.assertNotEquals
 
 fun Any.testGradleTaskWithResource(path: String, resultTaskName: String, taskName: String = "build") {
     val projectDir = File(javaClass.getResource(path)!!.file)
+    // the repository of the catalogs and their versions, see `test` of the build script
+    val properties = System.getProperties().stringPropertyNames().filter { it.startsWith("spigradle.test.") }
+        .map { "-P$it=${System.getProperty(it)}" }
     // use the shared default TestKit dir so that all runners reuse the same daemons and dependency cache
     val result = GradleRunner.create()
         .withProjectDir(projectDir)
         .withPluginClasspath()
-        .withArguments(taskName, "--stacktrace", "-Pspigradle.test.repo=${System.getProperty("spigradle.test.repo")}")
+        .withArguments(listOf(taskName, "--stacktrace") + properties)
         .withGradleVersion("9.0.0")
         .build()
     println(result.output)

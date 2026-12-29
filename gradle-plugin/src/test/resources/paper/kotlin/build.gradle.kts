@@ -5,21 +5,23 @@ plugins {
 
 repositories {
     mavenCentral()
-    maven("https://repo.papermc.io/repository/maven-public/")
+    paperRepos {
+        papermc()
+    }
 }
 
 dependencies {
     compileOnly(papers.paper.api)
 }
 
-paper {
-    apiVersion = "1.21"
-    description = "A sample Paper plugin"
+kotlin {
+    // paper-api needs it
+    jvmToolchain(21)
 }
 
 tasks {
     build.get().doLast {
-        val pluginFile = File(sourceSets["main"].output.resourcesDir, "paper-plugin.yml")
+        val pluginFile = File(sourceSets["main"].output.resourcesDir, "plugin.yml")
         if (pluginFile.isFile) {
             println(pluginFile.absolutePath)
             println(pluginFile.bufferedReader().readText())

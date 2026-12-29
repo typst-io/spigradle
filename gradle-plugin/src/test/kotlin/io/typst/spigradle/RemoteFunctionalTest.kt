@@ -47,7 +47,7 @@ class RemoteFunctionalTest {
             dir.resolve("build.gradle").writeText(
                 """
                 plugins {
-                    id 'io.typst.spigradle.spigot-base'
+                    id 'io.typst.spigradle.paper-base'
                 }
                 tasks.register('downloadFile', io.typst.spigradle.Download) {
                     uri.set(URI.create('http://127.0.0.1:${server.address.port}/server.jar'))

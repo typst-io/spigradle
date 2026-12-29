@@ -39,13 +39,13 @@ class RunConfigurationTest {
             """
             plugins {
                 id 'org.jetbrains.gradle.plugin.idea-ext'
-                id 'io.typst.spigradle.spigot' apply false
+                id 'io.typst.spigradle.paper' apply false
             }
             ['a:plugin', 'b:plugin', 'other'].each { path ->
                 project(':' + path) {
                     group = path
                     apply plugin: 'java'
-                    apply plugin: 'io.typst.spigradle.spigot'
+                    apply plugin: 'io.typst.spigradle.paper'
                 }
             }
             tasks.register('printNames') {
@@ -60,7 +60,7 @@ class RunConfigurationTest {
             """.trimIndent()
         )
         // evaluated after the other projects are registered
-        dir.resolve("a/plugin/build.gradle").writeGroovy("debugSpigot { jvmDebugPort = 5006 }")
+        dir.resolve("a/plugin/build.gradle").writeGroovy("debugPaper { jvmDebugPort = 5006 }")
         val result = GradleRunner.create()
             .withProjectDir(dir)
             .withPluginClasspath()

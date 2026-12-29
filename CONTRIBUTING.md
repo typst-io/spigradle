@@ -35,11 +35,11 @@ If you use IntelliJ IDEA, the IDE can automatically append this header, as long 
 - build-logic(internal plugins, included build)
   - catalog(io.typst.spigradle.catalog): Publishes a version catalog(libs.version.toml) for each module.
   - central-publish(io.typst.spigradle.central.publish): Publishes artifacts to Maven Central.
-  - docs(spigradle-docs): Generate documentation with Dokka
+  - docs(spigradle-docs): Generates the API docs with Dokka, and updates the versions in the Markdown documents
   - java(spigradle-java): Centralizes the Java toolchain/version.
   - publish(spigradle-publish): Publishes plugins to the Gradle Plugin Portal.
 - core(spigradle-core): What Spigradle does without Gradle, for the Gradle plugin and whatever else needs it.
-- gradle-plugin: The Gradle plugins spigot, nukkit, bungee, ...
+- gradle-plugin: The Gradle plugins paper, nukkit, bungee, ...
 - scenario: Lets an AI playtest plugins, see its [AGENTS.md](scenario/AGENTS.md).
   - bridge(scenario-bridge)
   - core(scenario-core)
@@ -48,7 +48,7 @@ If you use IntelliJ IDEA, the IDE can automatically append this header, as long 
   - standalone(scenario-standalone)
 - intellij-plugin: The IntelliJ IDEA plugin, see its [README](intellij-plugin/README.md).
 - catalog
-  - spigot(spigot-catalog)
+  - paper(paper-catalog)
   - nukkit(nukkit-catalog)
   - bungee(bungee-catalog)
   - common(common-catalog)
@@ -56,6 +56,28 @@ If you use IntelliJ IDEA, the IDE can automatically append this header, as long 
 ## Versioning
 
 root [gradle.properties](gradle.properties): The Gradle plugin, catalogs, the IntelliJ plugin
+
+Only change `spigradle.version` by hand. `updateVersions` finds out the versions of the catalogs by comparing them with the
+ones on Maven Central, and writes all of them into the docs:
+
+| Change since the published catalog                                        | Version                          |
+|---------------------------------------------------------------------------|----------------------------------|
+| None                                                                      | Stays, and nothing is published  |
+| An alias is removed, or means another library or plugin                   | Major                            |
+| An alias is added                                                         | Minor                            |
+| Another version of a library                                              | Patch                            |
+| Another version of Spigradle                                              | The same as the one of Spigradle |
+
+## Release
+
+1. Set `spigradle.version` in [gradle.properties](gradle.properties).
+2. Publish what the Gradle plugin needs: `./gradlew :spigradle-core:publish`, then `./gradlew publishCentralPortal`.
+3. Publish the Gradle plugin: `./gradlew :gradle-plugin:publishPlugins`. It runs `updateVersions` first.
+4. Commit `gradle.properties`, `README.md` and `docs`.
+5. Publish the catalogs: `./gradlew publishCatalog`, then `./gradlew publishCentralPortal`.
+
+`publishCatalog` skips the catalogs that haven't changed. It fails without publishing anything of a catalog if its version is
+wrong, if Maven Central can't be reached, or if the Gradle Plugin Portal doesn't have the Spigradle that it points to.
 
 ## Build
 
@@ -88,7 +110,7 @@ rootProject.name = "my-project"
 ```
 // build.gradle.kts
 plugins {
-    id("io.typst.spigradle") version "the version published in the local repository"
+    id("io.typst.spigradle.paper") version "the version published in the local repository"
 }
 ```
 
@@ -96,19 +118,20 @@ plugins {
 
 ## Markdown documents
 
-To edit the docs, only modify the `template_*.md` files in [docs](docs).
+Edit [README.md](README.md) and the files in [docs](docs) directly.
 
-After editing, execute the `updateTemplateDocs` task to update the docs. The task definition is in [spigradle-docs.gradle.kts](build-logic/docs/src/main/kotlin/spigradle-docs.gradle.kts)
+The versions in them are replaced in place by `./gradlew updateDocVersions`, which finds them by what is written in front of
+them, e.g. `io.typst:paper-catalog:`. `./gradlew check` fails if a version is outdated, or if nothing would update it. The
+versions are listed in [DocVersionTasks.kt](build-logic/docs/src/main/kotlin/io/typst/spigradle/docs/DocVersionTasks.kt).
 
-Some special characters may need to be escaped, for example `$`. 
+Write a version that must not change, e.g. a minimum version, without such coordinates. Old versions belong into
+[migration.md](docs/migration.md).
 
 ## Maintenance
 The following must be updated consistently:
 - ASM: [libs.version.toml#L6](gradle/libs.versions.toml)
-- Minimum Java version: [SpigotPlugin.kt#L80](gradle-plugin/src/main/kotlin/io/typst/spigradle/spigot/SpigotPlugin.kt)
+- Minimum Java version: `getMinecraftMinimumJavaVersion` in [PaperPlugin.kt](gradle-plugin/src/main/kotlin/io/typst/spigradle/paper/PaperPlugin.kt)
 - Kotlin version: sync with Gradle embedded Kotlin version
-- Hardcoded versions in [spigradle-docs.gradle.kts](build-logic/docs/src/main/kotlin/spigradle-docs.gradle.kts) (KOTLIN_VERSION, SHADOW_JAR_VERSION, IDEA_EXT_VERSION)
-- Catalog versions: [gradle.properties](gradle.properties)
 - Mockito: [libs.versions.toml](gradle/libs.versions.toml) and `MOCKITO` in [GradlePreviewBuild.kt](intellij-plugin/src/main/kotlin/io/typst/spigradle/intellij/preview/GradlePreviewBuild.kt)
 
 ## Good articles

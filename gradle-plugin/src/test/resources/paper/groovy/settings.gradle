@@ -9,10 +9,10 @@ dependencyResolutionManagement {
         mavenCentral()
     }
     versionCatalogs {
-        create('papers') {
-            from('io.typst:paper-catalog:1.0.0')
+        create("papers") {
+            from("io.typst:paper-catalog:${providers.gradleProperty("spigradle.test.catalog.paper").get()}")
         }
     }
 }
 
-rootProject.name = 'SpigradlePaperTestGroovy'
+rootProject.name = 'SpigradleTestKotlin'

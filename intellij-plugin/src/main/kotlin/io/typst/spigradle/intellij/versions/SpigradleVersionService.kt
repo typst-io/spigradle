@@ -73,7 +73,7 @@ class SpigradleVersionService(private val scope: CoroutineScope) {
     fun defaultSpigradleVersion(versions: List<String>): String? = VersionParsers.maxStable(versions) ?: versions.firstOrNull()
 
     suspend fun catalogVersion(platform: Platform): String =
-        latestFromCentral("io.typst", platform.catalogArtifact) ?: Fallbacks.CATALOG
+        latestFromCentral("io.typst", platform.catalogArtifact) ?: Fallbacks.catalogs.getValue(platform)
 
     suspend fun commonCatalogVersion(): String = latestFromCentral("io.typst", "common-catalog") ?: Fallbacks.COMMON_CATALOG
 
@@ -184,7 +184,7 @@ class SpigradleVersionService(private val scope: CoroutineScope) {
         const val BUNGEE_SNAPSHOT_REPOSITORY = "https://central.sonatype.com/repository/maven-snapshots/"
         const val NUKKIT_SNAPSHOTS = "https://repo.opencollab.dev/maven-snapshots/cn/nukkit/nukkit/maven-metadata.xml"
         const val SPIGRADLE_MARKER =
-            "https://plugins.gradle.org/m2/io/typst/spigradle/spigot/io.typst.spigradle.spigot.gradle.plugin/maven-metadata.xml"
+            "https://plugins.gradle.org/m2/io/typst/spigradle/paper/io.typst.spigradle.paper.gradle.plugin/maven-metadata.xml"
         const val MOCKBUKKIT_LISTING = "https://repo1.maven.org/maven2/org/mockbukkit/mockbukkit/"
 
         fun central(group: String, artifact: String): String =
@@ -210,8 +210,9 @@ data class MavenCoordinate(val group: String, val artifact: String, val version:
 
 /** Values used when a source cannot be reached and nothing was cached yet. */
 object Fallbacks {
-    const val SPIGRADLE = "4.1.3"
-    const val CATALOG = "1.1.1"
+    // the first version with the plugin and the catalog of Paper
+    const val SPIGRADLE = "5.0.0"
+    val catalogs = mapOf(Platform.PAPER to "1.0.0", Platform.BUNGEECORD to "1.1.1", Platform.NUKKIT to "1.1.1")
     const val COMMON_CATALOG = "1.1.0"
     const val KOTLIN = "2.4.20"
     const val KOTLINX_SERIALIZATION = "1.11.0"

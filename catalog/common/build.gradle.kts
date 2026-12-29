@@ -13,8 +13,7 @@ description = "Spigradle common version catalog for Gradle"
 
 spigradleCatalog {
     val ideaExtVersion = Version("1.3", "ideaExt")
-    val shadowJarVersion = Version("9.3.0", "shadowJar")
-    val commonVersions = listOf(ideaExtVersion, shadowJarVersion)
+    val commonVersions = listOf(ideaExtVersion)
     val commonPlugins = listOf(
         PluginDependency(
             "org.jetbrains.gradle.plugin.idea-ext",
@@ -23,7 +22,7 @@ spigradleCatalog {
         ),
         PluginDependency(
             "com.gradleup.shadow",
-            shadowJarVersion,
+            CommonVersions.SHADOW_JAR.version,
             "shadowJar"
         ),
         PluginDependency(

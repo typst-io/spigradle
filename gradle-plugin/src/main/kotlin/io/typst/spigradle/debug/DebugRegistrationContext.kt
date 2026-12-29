@@ -42,7 +42,7 @@ internal data class DebugRegistrationContext(
     val downloadTask: TaskProvider<out Task>? = null,
     val extraTasks: Iterable<TaskProvider<out Task>> = emptyList(),
     /** The name of the extension that the user configures, to mention it in messages. */
-    val extensionName: String = "debugSpigot",
+    val extensionName: String = "debugPaper",
 ) {
     val taskGroupName: String get() = "$platformName debug"
     val downloadTaskName: String get() = "download${platformName.asCamelCase(true)}"

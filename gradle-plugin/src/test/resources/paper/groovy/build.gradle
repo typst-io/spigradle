@@ -1,17 +1,17 @@
 plugins {
     id 'java'
-    alias papers.plugins.paper
+    alias(papers.plugins.paper)
 }
 
 repositories {
     mavenCentral()
-    maven {
-        url 'https://repo.papermc.io/repository/maven-public/'
+    paperRepos {
+        spigotmc()
     }
 }
 
 dependencies {
-    compileOnly papers.paper.api
+    compileOnly papers.spigot.api
 }
 
 java {
@@ -21,12 +21,44 @@ java {
 }
 
 paper {
-    apiVersion = '1.21'
-    description = 'A sample Paper plugin'
+    description = 'A sample plugin'
+    softDepend = ['Vault', 'PlaceholderAPI']
+    load = "POSTWORLD"
+    commands {
+        give {
+            aliases = ['giv', 'i']
+            description = 'A give command.'
+            permission = 'sample.give'
+            permissionMessage = 'You do not have the permission.'
+        }
+    }
+    permissions {
+        'sample.give' {
+            description = 'Allows give command'
+            defaults = 'true'
+        }
+        'sample.*' {
+            description = 'Wildcard permission'
+            defaults = 'op'
+            children = ['test.foo': true]
+        }
+    }
+}
+
+debugPaper {
+    version.set('1.21.8')
+    eula.set(true)
+    downloadSoftDepend.set(true)
+}
+
+tasks {
+    debugSpigradleTestKotlin {
+        enabled = false
+    }
 }
 
 build.doLast {
-    def pluginFile = new File(sourceSets.main.output.resourcesDir, 'paper-plugin.yml')
+    def pluginFile = new File(sourceSets.main.output.resourcesDir, 'plugin.yml')
     if (pluginFile.isFile()) {
         println(pluginFile.absolutePath)
         println(pluginFile.text)

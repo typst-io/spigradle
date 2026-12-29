@@ -18,12 +18,9 @@ dependencyResolutionManagement {
         maven("https://hub.spigotmc.org/nexus/content/groups/public/")
     }
     versionCatalogs {
-        // apply the version catalog to use the new dependency shortcut
+        // scenario-paper is built with a released Spigradle: replace it with paper-catalog once that's released
         create("spigots") {
             from("io.typst:spigot-catalog:1.1.1")
-            // if you need to override the version:
-            // version("spigot-api", "1.21.10-R0.1-SNAPSHOT")
-            // to see the catalog declaration, double tab shift in IDE, search spigot-catalog
         }
         create("commons") {
             from("io.typst:common-catalog:1.1.0")
@@ -47,5 +44,5 @@ fun includeAs(name: String, folder: String) {
     project(":$name").projectDir = file(folder)
 }
 includeAs("spigradle-core", "core")
-listOf("spigot", "bungee", "nukkit", "common").forEach { includeAs("$it-catalog", "catalog/$it") }
+listOf("paper", "bungee", "nukkit", "common").forEach { includeAs("$it-catalog", "catalog/$it") }
 listOf("bridge", "core", "paper", "fabric", "standalone").forEach { includeAs("scenario-$it", "scenario/$it") }

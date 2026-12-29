@@ -9,8 +9,8 @@ import io.typst.spigradle.catalog.NukkitDependencies
 import io.typst.spigradle.catalog.PaperDependencies
 import io.typst.spigradle.nukkit.NukkitPlugin
 import io.typst.spigradle.nukkit.NukkitRepositories
-import io.typst.spigradle.spigot.PaperRepositories
-import io.typst.spigradle.spigot.SpigotPlugin
+import io.typst.spigradle.paper.PaperRepositories
+import io.typst.spigradle.paper.PaperPlugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.ExternalModuleDependency
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
@@ -69,7 +69,7 @@ class DependencyResolutionTest {
     }
 
     @Test
-    fun `validate spigot dependencies`() {
+    fun `validate paper dependencies`() {
         val apis = listOf(
             PaperDependencies.PURPUR.dependency,
             PaperDependencies.PAPER_API.dependency,
@@ -83,7 +83,7 @@ class DependencyResolutionTest {
         validate(
             baseDeps.map { it.dependency.toGAV() },
             PaperRepositories.entries.map { it.address },
-            SpigotPlugin::class.java
+            PaperPlugin::class.java
         )
 
         // purpur
@@ -92,7 +92,7 @@ class DependencyResolutionTest {
             PaperRepositories.entries.map {
                 it.address
             },
-            SpigotPlugin::class.java
+            PaperPlugin::class.java
         )
         // spigot
         validate(
@@ -100,7 +100,7 @@ class DependencyResolutionTest {
             PaperRepositories.entries.map {
                 it.address
             },
-            SpigotPlugin::class.java
+            PaperPlugin::class.java
         )
         // paper
         validate(
@@ -108,7 +108,7 @@ class DependencyResolutionTest {
             PaperRepositories.entries.map {
                 it.address
             },
-            SpigotPlugin::class.java
+            PaperPlugin::class.java
         )
     }
 
@@ -156,7 +156,7 @@ class DependencyResolutionTest {
             Repositories.entries.map {
                 it.address
             },
-            SpigotPlugin::class.java
+            PaperPlugin::class.java
         )
     }
 }

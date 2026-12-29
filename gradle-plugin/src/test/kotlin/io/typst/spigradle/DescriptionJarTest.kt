@@ -63,11 +63,11 @@ class DescriptionJarTest {
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
             }
             repositories {
                 mavenCentral()
-                spigotRepos {
+                paperRepos {
                     spigotmc()
                 }
             }
@@ -89,12 +89,12 @@ class DescriptionJarTest {
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
                 id 'io.typst.spigradle.bungee'
             }
             repositories {
                 mavenCentral()
-                spigotRepos {
+                paperRepos {
                     spigotmc()
                 }
                 bungeeRepos {

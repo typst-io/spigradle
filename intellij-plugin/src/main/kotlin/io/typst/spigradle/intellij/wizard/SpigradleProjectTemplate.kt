@@ -142,7 +142,7 @@ object SpigradleProjectTemplate {
         appendLine("    mavenCentral()")
         when (model.platform) {
             Platform.PAPER -> {
-                appendLine("    spigotRepos {")
+                appendLine("    paperRepos {")
                 appendLine("        papermc()")
                 appendLine("    }")
             }
@@ -172,16 +172,16 @@ object SpigradleProjectTemplate {
                 }
                 if (kotlin) {
                     appendLine("    // Paper downloads plugin.yml 'libraries' at startup, so the Kotlin runtime is not shaded.")
-                    appendLine("    compileOnlySpigot(\"org.jetbrains.kotlin:kotlin-stdlib:${model.kotlinVersion}\")")
+                    appendLine("    compileOnlyPaper(\"org.jetbrains.kotlin:kotlin-stdlib:${model.kotlinVersion}\")")
                 }
                 for ((library, version) in model.libraries.toSortedMap()) {
                     if (kotlin) {
                         for (alias in kotlinLibraryAliases(library)) {
-                            appendLine("    compileOnlySpigot($alias)")
+                            appendLine("    compileOnlyPaper($alias)")
                         }
                     } else if (!library.kotlinOnly) {
                         for (artifact in library.artifacts(model.language)) {
-                            appendLine("    compileOnlySpigot(\"io.typst:$artifact:$version\")")
+                            appendLine("    compileOnlyPaper(\"io.typst:$artifact:$version\")")
                         }
                     }
                 }
@@ -228,7 +228,7 @@ object SpigradleProjectTemplate {
 
         if (model.platform == Platform.PAPER && model.debugServer) {
             appendLine()
-            appendLine("debugSpigot { // configures the debug${toCamel(model.artifactId)} task and Run/Debug configurations")
+            appendLine("debugPaper { // configures the debug${toCamel(model.artifactId)} task and Run/Debug configurations")
             appendLine("    version = \"${kt(model.platformVersion)}\"")
             appendLine("    eula = ${model.acceptEula} // https://aka.ms/MinecraftEULA")
             appendLine("}")
@@ -257,7 +257,7 @@ object SpigradleProjectTemplate {
 
     private fun descriptionBlock(model: SpigradleProjectModel): String = buildString {
         val extension = when (model.platform) {
-            Platform.PAPER -> "spigot"
+            Platform.PAPER -> "paper"
             Platform.BUNGEECORD -> "bungee"
             Platform.NUKKIT -> "nukkit"
         }

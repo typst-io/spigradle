@@ -173,7 +173,7 @@ internal object DebugTask {
     /**
      * Registers debug-related tasks and IntelliJ IDEA run configurations.
      *
-     * **Important:** There is NO task named `debugSpigot`. The `debugSpigot { }` block in build files
+     * **Important:** There is NO task named `debugPaper`. The `debugPaper { }` block in build files
      * is a configuration extension ([DebugExtension]). The actual debug task is named `debug${ProjectName}`.
      *
      * ## Tasks Created
@@ -224,7 +224,7 @@ internal object DebugTask {
      * **Configuration:**
      * - Transport: Socket
      * - Host: `localhost`
-     * - Port: Value from `debugSpigot.jvmDebugPort` (default: 5005)
+     * - Port: Value from `debugPaper.jvmDebugPort` (default: 5005)
      *
      * ### 2. `Run${ProjectName}` - JarApplication Run Configuration
      *
@@ -242,8 +242,8 @@ internal object DebugTask {
      * **Configuration:**
      * - JAR Path: Downloaded server JAR
      * - Working Directory: Debug server directory
-     * - JVM Args: Configured via `debugSpigot.jvmArgs`
-     * - Program Args: Configured via `debugSpigot.programArgs`
+     * - JVM Args: Configured via `debugPaper.jvmArgs`
+     * - Program Args: Configured via `debugPaper.programArgs`
      * - Before Run: Automatically executes download, copy, and script creation tasks
      *
      * @param project The Gradle project

@@ -20,7 +20,7 @@ import io.typst.spigradle.intellij.versions.MavenCoordinate
 
 enum class Platform(
     val displayName: String,
-    /** Plugin alias inside the platform catalog, e.g. `spigots.plugins.spigot`. */
+    /** Plugin alias inside the platform catalog, e.g. `papers.plugins.paper`. */
     val pluginAlias: String,
     val catalogArtifact: String,
     val catalogName: String,
@@ -28,7 +28,7 @@ enum class Platform(
     val apiVersionKey: String,
     val descriptionFile: String,
 ) {
-    PAPER("Paper", "spigot", "spigot-catalog", "spigots", "spigot-api", "plugin.yml"),
+    PAPER("Paper", "paper", "paper-catalog", "papers", "spigot-api", "plugin.yml"),
     BUNGEECORD("BungeeCord", "bungee", "bungee-catalog", "bungees", "bungeecord", "bungee.yml"),
     NUKKIT("NukkitX", "nukkit", "nukkit-catalog", "nukkits", "nukkit", "plugin.yml");
 

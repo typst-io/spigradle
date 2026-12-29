@@ -17,7 +17,7 @@
 package io.typst.spigradle
 
 import io.typst.spigradle.catalog.PaperDependencies
-import io.typst.spigradle.spigot.SpigotPlugin
+import io.typst.spigradle.paper.PaperPlugin
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
@@ -40,11 +40,11 @@ class ConfigurationCacheTest {
             """
             plugins {
                 id 'java'
-                id 'io.typst.spigradle.spigot'
+                id 'io.typst.spigradle.paper'
             }
             repositories {
                 mavenCentral()
-                spigotRepos {
+                paperRepos {
                     spigotmc()
                 }
             }
@@ -56,7 +56,7 @@ class ConfigurationCacheTest {
                     languageVersion.set(JavaLanguageVersion.of(21))
                 }
             }
-            debugSpigot {
+            debugPaper {
                 version.set('1.21.8')
                 eula.set(true)
             }
@@ -91,7 +91,7 @@ class ConfigurationCacheTest {
         val first = build("assemble")
         assertEquals(
             TaskOutcome.SUCCESS,
-            first.task(":${SpigotPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
+            first.task(":${PaperPlugin.GENERATE_PLUGIN_DESCRIPTION_TASK_NAME}")?.outcome
         )
         assertContains(first.output, "Configuration cache entry stored.")
         assertContains(pluginYaml(), "main: Main")

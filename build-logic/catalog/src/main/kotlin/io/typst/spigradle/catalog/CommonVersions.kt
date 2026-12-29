@@ -17,6 +17,8 @@
 package io.typst.spigradle.catalog
 
 enum class CommonVersions(val version: Version) {
+    // the documentation uses it too
+    SHADOW_JAR(Version("9.3.0", "shadowJar")),
     LOMBOK(Version("1.18.38", "lombok")),
     AHOCORASICK(Version("0.6.3", "ahocorasick")),
     TYPST_VIEW(Version("10.1.1", "typst-view")),

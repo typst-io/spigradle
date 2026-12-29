@@ -10,9 +10,9 @@ dependencyResolutionManagement {
     }
     versionCatalogs {
         create("papers") {
-            from("io.typst:paper-catalog:1.0.0")
+            from("io.typst:paper-catalog:${providers.gradleProperty("spigradle.test.catalog.paper").get()}")
         }
     }
 }
 
-rootProject.name = "SpigradlePaperTestKotlin"
+rootProject.name = "SpigradleTestKotlin"

@@ -17,8 +17,8 @@
 package io.typst.spigradle.nukkit
 
 import io.typst.spigradle.asCamelCase
-import io.typst.spigradle.spigot.Command
-import io.typst.spigradle.spigot.Permission
+import io.typst.spigradle.Command
+import io.typst.spigradle.Permission
 import org.gradle.api.NamedDomainObjectContainer
 import org.gradle.api.Project
 import org.gradle.api.provider.ListProperty
