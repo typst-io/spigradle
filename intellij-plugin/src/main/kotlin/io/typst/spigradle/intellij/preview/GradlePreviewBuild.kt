@@ -17,12 +17,17 @@
 package io.typst.spigradle.intellij.preview
 
 import com.intellij.execution.executors.DefaultRunExecutor
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.externalSystem.model.execution.ExternalSystemTaskExecutionSettings
+import com.intellij.openapi.externalSystem.model.task.ExternalSystemTaskId
+import com.intellij.openapi.externalSystem.model.task.ExternalSystemTaskNotificationListener
 import com.intellij.openapi.externalSystem.service.execution.ProgressExecutionMode
+import com.intellij.openapi.externalSystem.service.internal.ExternalSystemProcessingManager
 import com.intellij.openapi.externalSystem.task.TaskCallback
 import com.intellij.openapi.externalSystem.util.ExternalSystemUtil
+import com.intellij.openapi.externalSystem.util.task.TaskExecutionSpec
 import com.intellij.openapi.project.Project
 import com.intellij.util.execution.ParametersListUtil
 import io.typst.spigradle.intellij.SpigradleBundle
@@ -73,22 +78,28 @@ object GradlePreviewBuild {
         }
         val succeeded = withContext(Dispatchers.EDT) {
             suspendCancellableCoroutine { continuation ->
-                ExternalSystemUtil.runTask(
-                    settings,
-                    DefaultRunExecutor.EXECUTOR_ID,
-                    project,
-                    GradleConstants.SYSTEM_ID,
-                    object : TaskCallback {
-                        override fun onSuccess() {
-                            if (continuation.isActive) continuation.resume(true)
-                        }
+                val stopper = BuildStopper()
+                continuation.invokeOnCancellation { stopper.stop() }
+                val callback = object : TaskCallback {
+                    override fun onSuccess() {
+                        if (continuation.isActive) continuation.resume(true)
+                    }
 
-                        override fun onFailure() {
-                            if (continuation.isActive) continuation.resume(false)
-                        }
-                    },
-                    ProgressExecutionMode.IN_BACKGROUND_ASYNC,
-                    false,
+                    override fun onFailure() {
+                        if (continuation.isActive) continuation.resume(false)
+                    }
+                }
+                ExternalSystemUtil.runTask(
+                    TaskExecutionSpec.create()
+                        .withProject(project)
+                        .withSystemId(GradleConstants.SYSTEM_ID)
+                        .withExecutorId(DefaultRunExecutor.EXECUTOR_ID)
+                        .withSettings(settings)
+                        .withProgressExecutionMode(ProgressExecutionMode.IN_BACKGROUND_ASYNC)
+                        .withActivateToolWindowBeforeRun(false)
+                        .withListener(stopper)
+                        .withCallback(callback)
+                        .build()
                 )
             }
         }
@@ -99,6 +110,35 @@ object GradlePreviewBuild {
             RunnerProtocol.parseClasspath(out.readText())
         } finally {
             out.deleteIfExists()
+        }
+    }
+
+    /** Stops the build of a preview that nobody waits for anymore, also if it starts only after that. */
+    private class BuildStopper : ExternalSystemTaskNotificationListener {
+        private var id: ExternalSystemTaskId? = null
+        private var isStopped = false
+
+        override fun onStart(projectPath: String, id: ExternalSystemTaskId) {
+            val isLate = synchronized(this) {
+                this.id = id
+                isStopped
+            }
+            if (isLate) stop(id)
+        }
+
+        fun stop() {
+            val running = synchronized(this) {
+                isStopped = true
+                id
+            }
+            running?.let(::stop)
+        }
+
+        private fun stop(id: ExternalSystemTaskId) {
+            // It talks to the Gradle daemon, which the UI must not wait for.
+            ApplicationManager.getApplication().executeOnPooledThread {
+                ExternalSystemProcessingManager.getInstance().findTask(id)?.cancel()
+            }
         }
     }
 

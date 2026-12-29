@@ -34,6 +34,7 @@ object VersionParsers {
     private val releaseTag = Regex("<release>\\s*([^<\\s]+)\\s*</release>")
     private val preReleaseMarker = Regex("(?i)(-pre|-rc|pre-release|release-candidate|snapshot|alpha|beta|experimental|w\\d+[a-z])")
     private val stableTriple = Regex("^\\d+\\.\\d+(\\.\\d+)?$")
+    private const val OLDEST_PAPER_API = "1.9"
 
     /** All `<version>` entries of a `maven-metadata.xml`, in document order. */
     fun mavenMetadataVersions(xml: String): List<String> =
@@ -42,7 +43,7 @@ object VersionParsers {
     fun mavenMetadataRelease(xml: String): String? = releaseTag.find(xml)?.groupValues?.get(1)
 
     /**
-     * Minecraft versions from `https://fill.papermc.io/v3/projects/{project}`.
+     * Minecraft versions from `https://fill.papermc.io/v3/projects/{project}`, without the ones that have no `paper-api`.
      * The API groups versions by family (newest family first, newest version first in a family).
      */
     fun fillProjectVersions(text: String): List<String> {
@@ -51,7 +52,8 @@ object VersionParsers {
         val all = versions.values.flatMap { family ->
             (family as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull }
         }
-        return all.distinct().sortedWith(MinecraftVersionComparator.reversed())
+        return all.distinct().filter { MinecraftVersionComparator.compare(it, OLDEST_PAPER_API) >= 0 }
+            .sortedWith(MinecraftVersionComparator.reversed())
     }
 
     /** `java.version.minimum` from `https://fill.papermc.io/v3/projects/paper/versions/{version}`. */
@@ -112,9 +114,11 @@ object VersionParsers {
 
 /**
  * Orders version strings by their numeric segments: `1.9 < 1.21 < 1.21.11 < 26.1`. A qualifier such as `-rc-1`
- * sorts before the plain release of the same numbers.
+ * sorts before the plain release of the same numbers, and a snapshot before what it becomes.
  */
 object MinecraftVersionComparator : Comparator<String> {
+    private const val SNAPSHOT = "SNAPSHOT"
+
     override fun compare(a: String, b: String): Int {
         val (an, aq) = split(a)
         val (bn, bq) = split(b)
@@ -126,9 +130,16 @@ object MinecraftVersionComparator : Comparator<String> {
             aq.isEmpty() && bq.isEmpty() -> 0
             aq.isEmpty() -> 1
             bq.isEmpty() -> -1
-            else -> compareQualifier(aq, bq)
+            else -> {
+                val c = compareQualifier(withoutSnapshot(aq), withoutSnapshot(bq))
+                if (c != 0) c else isSnapshot(bq).compareTo(isSnapshot(aq))
+            }
         }
     }
+
+    private fun isSnapshot(qualifier: String): Boolean = qualifier.endsWith(SNAPSHOT)
+
+    private fun withoutSnapshot(qualifier: String): String = qualifier.removeSuffix(SNAPSHOT).trimEnd('-')
 
     private fun split(version: String): Pair<List<Int>, String> {
         val numeric = version.takeWhile { it.isDigit() || it == '.' }.trimEnd('.')

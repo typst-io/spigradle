@@ -35,6 +35,7 @@ class SpigradleProjectTemplateTest {
         paperApi: MavenCoordinate? = MavenCoordinate("io.papermc.paper", "paper-api", "26.4.1.build.74-alpha"),
         libraries: Map<TypstLibrary, String> = mapOf(TypstLibrary.COMMAND to "3.2.0", TypstLibrary.VIEW to "11.0.1"),
         debug: Boolean = true,
+        java: Int = 25,
     ) = SpigradleProjectModel(
         projectName = "hello-plugin",
         groupId = "com.example",
@@ -43,7 +44,7 @@ class SpigradleProjectTemplateTest {
         platform = platform,
         platformVersion = version,
         paperApi = paperApi,
-        javaVersion = 25,
+        javaVersion = java,
         spigradleVersion = "4.1.2",
         catalogVersion = "1.1.1",
         commonCatalogVersion = "1.1.0",
@@ -122,6 +123,16 @@ class SpigradleProjectTemplateTest {
         assertTrue(main, main.contains("package com.example.hello;"))
         assertTrue(main, main.contains("extends JavaPlugin"))
         assertEquals("src/main/java/com/example/hello/HelloPlugin.java", SpigradleProjectTemplate.mainClassPath(model(language = Language.JAVA)))
+    }
+
+    @Test
+    fun `old java has no junit`() {
+        val build = SpigradleProjectTemplate.render(model(language = Language.JAVA, java = 16)).getValue("build.gradle.kts")
+        assertFalse(build, build.contains("junit", ignoreCase = true))
+        assertFalse(build, build.contains("tasks.test"))
+        assertTrue(build, build.contains("JavaLanguageVersion.of(16)"))
+        val newer = SpigradleProjectTemplate.render(model(language = Language.JAVA, java = 17)).getValue("build.gradle.kts")
+        assertTrue(newer, newer.contains("testImplementation(commons.junit.jupiter)") && newer.contains("useJUnitPlatform()"))
     }
 
     @Test

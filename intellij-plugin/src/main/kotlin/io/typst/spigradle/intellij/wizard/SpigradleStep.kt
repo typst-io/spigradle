@@ -142,7 +142,7 @@ class SpigradleStep(gitStep: GitNewProjectWizardStep) :
                     .bindSelected(showPreReleasesProperty)
                     .visibleIf(isPaper)
                 cell(JLabel(AnimatedIcon.Default.INSTANCE)).visibleIf(loadingProperty)
-                link(message("wizard.refresh")) { loadPlatformVersions(); loadSpigradleVersions() }
+                link(message("wizard.refresh")) { refresh() }
             }
             row("") {
                 comment("").applyToComponent { versionStatusProperty.afterChange { text = it } }
@@ -263,17 +263,25 @@ class SpigradleStep(gitStep: GitNewProjectWizardStep) :
 
     // ---------------------------------------------------------------- loading
 
+    /** Asks the repositories again, and keeps what is selected if it's still there. */
+    private fun refresh() {
+        versions.invalidate()
+        loadPlatformVersions(platformVersionsModel.selected)
+        loadSpigradleVersions()
+    }
+
     private fun loadSpigradleVersions() {
         scope.launch {
             val list = versions.spigradleVersions()
             withContext(uiContext) {
-                replaceItems(spigradleVersionsModel, list, list.firstOrNull())
+                val selected = spigradleVersionsModel.selected?.takeIf { it in list } ?: versions.defaultSpigradleVersion(list)
+                replaceItems(spigradleVersionsModel, list, selected)
                 spigradleVersionProperty.set(spigradleVersionsModel.selected.orEmpty())
             }
         }
     }
 
-    private fun loadPlatformVersions() {
+    private fun loadPlatformVersions(preferred: String? = null) {
         platformLoad?.cancel()
         val platform = platformProperty.get()
         // The previous platform's versions mean nothing for this one.
@@ -286,19 +294,18 @@ class SpigradleStep(gitStep: GitNewProjectWizardStep) :
             withContext(uiContext) {
                 if (platformProperty.get() != platform) return@withContext
                 allPlatformVersions = list
-                applyPlatformVersions()
+                applyPlatformVersions(preferred)
                 loadingProperty.set(false)
             }
         }
     }
 
-    private fun applyPlatformVersions() {
+    private fun applyPlatformVersions(preferred: String? = platformVersionsModel.selected) {
         val platform = platformProperty.get()
         val visible = if (platform == Platform.PAPER && !showPreReleasesProperty.get()) {
             allPlatformVersions.filterNot(VersionParsers::isMinecraftPreRelease)
         } else allPlatformVersions
-        val current = platformVersionsModel.selected
-        val selected = current?.takeIf { it in visible } ?: versions.defaultPlatformVersion(platform, visible)
+        val selected = preferred?.takeIf { it in visible } ?: versions.defaultPlatformVersion(platform, visible)
         replaceItems(platformVersionsModel, visible, selected)
         platformVersionProperty.set(selected.orEmpty())
     }
@@ -385,20 +392,6 @@ class SpigradleStep(gitStep: GitNewProjectWizardStep) :
 
     private fun suggestApiVersion(): String = suggestApiVersion(platformProperty.get(), platformVersionProperty.get())
 
-    private fun suggestApiVersion(platform: Platform, version: String): String {
-        return when (platform) {
-            Platform.PAPER -> when {
-                version.isBlank() -> ""
-                // Since 26.1 the api-version is the full game version.
-                MinecraftVersionComparator.compare(version, "26") >= 0 -> version
-                else -> version.split('.').take(2).joinToString(".")
-            }
-
-            Platform.NUKKIT -> if (version.startsWith("2.")) "2.0.0" else "1.0.0"
-            Platform.BUNGEECORD -> ""
-        }
-    }
-
     // ---------------------------------------------------------------- model
 
     /** Collects the answers, resolving any version that is still loading. */
@@ -437,7 +430,9 @@ class SpigradleStep(gitStep: GitNewProjectWizardStep) :
             platformVersion = platformVersion,
             paperApi = paperApi,
             javaVersion = javaVersion,
-            spigradleVersion = spigradleVersionProperty.get().ifBlank { Fallbacks.SPIGRADLE },
+            spigradleVersion = spigradleVersionProperty.get().ifBlank {
+                versions.defaultSpigradleVersion(versions.spigradleVersions()) ?: Fallbacks.SPIGRADLE
+            },
             catalogVersion = versions.catalogVersion(platform),
             commonCatalogVersion = versions.commonCatalogVersion(),
             language = language,
@@ -479,5 +474,21 @@ class SpigradleStep(gitStep: GitNewProjectWizardStep) :
         const val IDEA_EXT_ID = "org.jetbrains.gradle.plugin.idea-ext"
         const val FOOJAY_ID = "org.gradle.toolchains.foojay-resolver-convention"
         const val SHADOW_ID = "com.gradleup.shadow"
+
+        internal fun suggestApiVersion(platform: Platform, version: String): String {
+            // Paper can't read the api-version of a pre-release, e.g. 26.4-rc-2.
+            val release = version.substringBefore('-')
+            return when (platform) {
+                Platform.PAPER -> when {
+                    release.isBlank() -> ""
+                    // Since 26.1 the api-version is the full game version.
+                    MinecraftVersionComparator.compare(release, "26") >= 0 -> release
+                    else -> release.split('.').take(2).joinToString(".")
+                }
+
+                Platform.NUKKIT -> if (version.startsWith("2.")) "2.0.0" else "1.0.0"
+                Platform.BUNGEECORD -> ""
+            }
+        }
     }
 }

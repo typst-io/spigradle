@@ -115,4 +115,7 @@ data class SpigradleProjectModel(
 
     /** Kotlin on BungeeCord/NukkitX has no library loader, so the standard library gets shaded. */
     val shadeKotlin: Boolean get() = language == Language.KOTLIN && platform != Platform.PAPER
+
+    /** JUnit 6 of the common catalog needs Java 17, so an older toolchain could not resolve it. */
+    val hasTests: Boolean get() = javaVersion >= 17
 }

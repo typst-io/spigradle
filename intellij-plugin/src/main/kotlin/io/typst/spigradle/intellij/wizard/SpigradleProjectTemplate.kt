@@ -190,14 +190,16 @@ object SpigradleProjectTemplate {
             Platform.BUNGEECORD -> appendLine("    compileOnly($catalog.bungeecord.api)")
             Platform.NUKKIT -> appendLine("    compileOnly($catalog.nukkit)")
         }
-        appendLine()
-        appendLine("    testImplementation(platform(commons.junit.bom))")
-        if (kotlin) {
-            appendLine("    testImplementation(kotlin(\"test\"))")
-        } else {
-            appendLine("    testImplementation(commons.junit.jupiter)")
+        if (model.hasTests) {
+            appendLine()
+            appendLine("    testImplementation(platform(commons.junit.bom))")
+            if (kotlin) {
+                appendLine("    testImplementation(kotlin(\"test\"))")
+            } else {
+                appendLine("    testImplementation(commons.junit.jupiter)")
+            }
+            appendLine("    testRuntimeOnly(commons.junit.platform.launcher)")
         }
-        appendLine("    testRuntimeOnly(commons.junit.platform.launcher)")
         appendLine("}")
         appendLine()
 
@@ -215,10 +217,12 @@ object SpigradleProjectTemplate {
             appendLine("}")
         }
         appendLine()
-        appendLine("tasks.test {")
-        appendLine("    useJUnitPlatform()")
-        appendLine("}")
-        appendLine()
+        if (model.hasTests) {
+            appendLine("tasks.test {")
+            appendLine("    useJUnitPlatform()")
+            appendLine("}")
+            appendLine()
+        }
 
         append(descriptionBlock(model))
 

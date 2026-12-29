@@ -61,13 +61,16 @@ class SpigradleVersionService(private val scope: CoroutineScope) {
     /** The version to preselect: the newest stable one, or the catalog default for NukkitX whose 2.x line is experimental. */
     fun defaultPlatformVersion(platform: Platform, versions: List<String>): String? = when (platform) {
         Platform.PAPER -> versions.firstOrNull { !VersionParsers.isMinecraftPreRelease(it) } ?: versions.firstOrNull()
-        Platform.BUNGEECORD -> versions.firstOrNull()
+        Platform.BUNGEECORD -> versions.firstOrNull { !it.endsWith("-SNAPSHOT") } ?: versions.firstOrNull()
         Platform.NUKKIT -> versions.firstOrNull { it == Fallbacks.NUKKIT_DEFAULT } ?: versions.firstOrNull()
     }
 
     suspend fun spigradleVersions(): List<String> =
         fetch(SPIGRADLE_MARKER)?.let(VersionParsers::mavenMetadataVersions)
             ?.let(VersionParsers::sortedDescending)?.ifEmpty { null } ?: listOf(Fallbacks.SPIGRADLE)
+
+    /** The version of Spigradle to preselect: the newest stable one, a release candidate has to be chosen. */
+    fun defaultSpigradleVersion(versions: List<String>): String? = VersionParsers.maxStable(versions) ?: versions.firstOrNull()
 
     suspend fun catalogVersion(platform: Platform): String =
         latestFromCentral("io.typst", platform.catalogArtifact) ?: Fallbacks.CATALOG
@@ -207,7 +210,7 @@ data class MavenCoordinate(val group: String, val artifact: String, val version:
 
 /** Values used when a source cannot be reached and nothing was cached yet. */
 object Fallbacks {
-    const val SPIGRADLE = "4.1.2"
+    const val SPIGRADLE = "4.1.3"
     const val CATALOG = "1.1.1"
     const val COMMON_CATALOG = "1.1.0"
     const val KOTLIN = "2.4.20"

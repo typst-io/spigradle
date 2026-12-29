@@ -19,7 +19,12 @@ package io.typst.spigradle.intellij
 import io.typst.spigradle.intellij.versions.Fallbacks
 import io.typst.spigradle.intellij.versions.MavenCoordinate
 import io.typst.spigradle.intellij.versions.MinecraftVersionComparator
+import io.typst.spigradle.intellij.versions.SpigradleVersionService
 import io.typst.spigradle.intellij.versions.VersionParsers
+import io.typst.spigradle.intellij.wizard.Platform
+import io.typst.spigradle.intellij.wizard.SpigradleStep
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -36,8 +41,41 @@ class VersionParsersTest {
 
     @Test
     fun `fill versions are flattened newest first`() {
-        val json = """{"project":{"id":"paper"},"versions":{"26.4":["26.4.1","26.4"],"1.21":["1.21.11","1.21.10-rc-1","1.21"],"1.8":["1.8.8"]}}"""
-        assertEquals(listOf("26.4.1", "26.4", "1.21.11", "1.21.10-rc-1", "1.21", "1.8.8"), VersionParsers.fillProjectVersions(json))
+        val json = """{"project":{"id":"paper"},"versions":{"26.4":["26.4.1","26.4"],"1.21":["1.21.11","1.21.10-rc-1","1.21"],"1.9":["1.9.4"],"1.8":["1.8.8"]}}"""
+        // There is no paper-api for 1.8.8.
+        assertEquals(listOf("26.4.1", "26.4", "1.21.11", "1.21.10-rc-1", "1.21", "1.9.4"), VersionParsers.fillProjectVersions(json))
+    }
+
+    @Test
+    fun `snapshots sort before their release`() {
+        val sorted = listOf("1.21-R0.4", "1.21-R0.4-SNAPSHOT", "26.1-R0.1-SNAPSHOT", "1.21-R0.3", "1.0", "1.0-SNAPSHOT")
+            .sortedWith(MinecraftVersionComparator)
+        assertEquals(
+            listOf("1.0-SNAPSHOT", "1.0", "1.21-R0.3", "1.21-R0.4-SNAPSHOT", "1.21-R0.4", "26.1-R0.1-SNAPSHOT"), sorted,
+        )
+    }
+
+    @Test
+    fun `stable versions are preselected`() {
+        val service = SpigradleVersionService(CoroutineScope(Job()))
+        val spigradle = VersionParsers.sortedDescending(listOf("4.1.3", "4.2.0", "5.0.0-rc.1"))
+        assertEquals("5.0.0-rc.1", spigradle.first())
+        assertEquals("4.2.0", service.defaultSpigradleVersion(spigradle))
+        assertEquals("5.0.0-rc.1", service.defaultSpigradleVersion(listOf("5.0.0-rc.1")))
+        assertNull(service.defaultSpigradleVersion(emptyList()))
+
+        assertEquals("1.21-R0.4", service.defaultPlatformVersion(Platform.BUNGEECORD, Fallbacks.bungeeVersions))
+        assertEquals("1.0-SNAPSHOT", service.defaultPlatformVersion(Platform.BUNGEECORD, listOf("1.0-SNAPSHOT")))
+        assertEquals("26.3", service.defaultPlatformVersion(Platform.PAPER, listOf("26.4-rc-2", "26.3")))
+    }
+
+    @Test
+    fun `api version has no pre-release suffix`() {
+        mapOf(
+            "26.4.1" to "26.4.1", "26.4-rc-2" to "26.4", "1.21.11" to "1.21", "1.21.11-rc3" to "1.21", "1.13-pre7" to "1.13", "" to "",
+        ).forEach { (version, expected) ->
+            assertEquals(version, expected, SpigradleStep.suggestApiVersion(Platform.PAPER, version))
+        }
     }
 
     @Test

@@ -91,7 +91,17 @@ class ViewPreviewService(private val project: Project, private val scope: Corout
     @Volatile
     private var runner: Runner? = null
 
-    private class Runner(val process: Process, val stdin: BufferedWriter)
+    /** One command after the other, in the order of the clicks. */
+    private val commands = Dispatchers.IO.limitedParallelism(1)
+
+    private class Runner(val process: Process, private val stdin: BufferedWriter) {
+        /** Writes [command] as one line, whoever else is sending one. */
+        @Synchronized
+        fun send(command: String) {
+            stdin.write(command + "\n")
+            stdin.flush()
+        }
+    }
 
     /** Gutter entry point: resolves the function under [element] and previews it. */
     fun previewAt(element: PsiElement) {
@@ -261,6 +271,7 @@ class ViewPreviewService(private val project: Project, private val scope: Corout
             stopRunner()
             throw PreviewException(message("preview.error.timeout"))
         }
+        if (!firstEvent.value) throw PreviewException(message("preview.error.exited"))
     }
 
     private fun handle(event: RunnerEvent) {
@@ -299,11 +310,9 @@ class ViewPreviewService(private val project: Project, private val scope: Corout
     private fun send(command: String) {
         val current = runner ?: return
         stateFlow.update { it.copy(busy = true) }
-        scope.launch(Dispatchers.IO) {
+        scope.launch(commands) {
             try {
-                current.stdin.write(command)
-                current.stdin.newLine()
-                current.stdin.flush()
+                current.send(command)
             } catch (e: java.io.IOException) {
                 stateFlow.update { it.copy(busy = false) }
                 log(LogLine.Kind.ERROR, message("preview.error.send", e.message ?: ""))
@@ -346,9 +355,7 @@ class ViewPreviewService(private val project: Project, private val scope: Corout
         val current = runner ?: return
         runner = null
         try {
-            current.stdin.write("exit")
-            current.stdin.newLine()
-            current.stdin.flush()
+            current.send("exit")
         } catch (_: java.io.IOException) {
             // Already gone.
         }
