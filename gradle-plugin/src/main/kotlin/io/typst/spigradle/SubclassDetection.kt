@@ -16,8 +16,8 @@
 
 package io.typst.spigradle
 
-import io.typst.spigradle.detection.ClassDefinition
-import io.typst.spigradle.detection.DetectionContext
+import io.typst.spigradle.core.detection.DetectionContext
+import io.typst.spigradle.core.detection.addClassFile
 import org.gradle.api.DefaultTask
 import org.gradle.api.Project
 import org.gradle.api.file.ConfigurableFileCollection
@@ -28,9 +28,6 @@ import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.*
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.register
-import org.objectweb.asm.ClassReader
-import org.objectweb.asm.ClassVisitor
-import org.objectweb.asm.Opcodes
 
 internal fun Project.getSubclassDetectionOutputFile(platformName: String, propertyName: String): Provider<RegularFile> =
     layout.buildDirectory.file("spigradle/${platformName}_${propertyName}_fallback")
@@ -55,11 +52,11 @@ internal fun Project.getSubclassDetectionFallbackProperty(
  *
  * The task performs the following steps:
  *
- * 1. **Bytecode Scanning**: Scans all `.class` files in [classDirectories] using ASM's [ClassReader]
+ * 1. **Bytecode Scanning**: Scans all `.class` files in [classDirectories] using ASM
  *    - Uses optimized flags: `SKIP_CODE`, `SKIP_DEBUG`, `SKIP_FRAMES` for faster processing
  *    - Only extracts class metadata (name, superclass, access modifiers)
  *
- * 2. **Class Hierarchy Building**: For each class file, [SubclassDetector] visitor extracts:
+ * 2. **Class Hierarchy Building**: For each class file, it extracts:
  *    - Class name (e.g., `com/example/MyPlugin`)
  *    - Superclass name (e.g., `org/bukkit/plugin/java/JavaPlugin`)
  *    - Access modifiers (public, abstract, final, etc.)
@@ -143,7 +140,6 @@ abstract class SubclassDetection : DefaultTask() {
     @TaskAction
     fun inspect() {
         var ctx = DetectionContext()
-        val options = ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES
 
         val outputFileBySuperclass = outputFileBySuperclass.get()
         var error = false
@@ -153,7 +149,7 @@ abstract class SubclassDetection : DefaultTask() {
             logger.log(LogLevel.DEBUG, "visit class: ${file.name}")
             try {
                 file.inputStream().buffered().use {
-                    ClassReader(it).accept(SubclassDetector { classDef -> ctx = ctx.addClassDef(classDef) }, options)
+                    ctx = ctx.addClassFile(it)
                 }
             } catch (ex: Exception) {
                 logger.log(
@@ -216,20 +212,5 @@ abstract class SubclassDetection : DefaultTask() {
                 this.outputFileBySuperclass.convention(outputFileBySuperclass)
             }
         }
-    }
-}
-
-internal class SubclassDetector(
-    private val onClass: (ClassDefinition) -> Unit,
-) : ClassVisitor(Opcodes.ASM9) {
-    override fun visit(
-        version: Int,
-        access: Int,
-        name: String,
-        signature: String?,
-        superName: String?,
-        interfaces: Array<String>?,
-    ) {
-        onClass(ClassDefinition.fromASM(access, name, superName, interfaces?.toSet() ?: emptySet()))
     }
 }

@@ -18,7 +18,7 @@ package io.typst.spigradle.scenario
 
 import io.typst.spigradle.client.ClientTask
 import io.typst.spigradle.debug.DebugRegistrationContext
-import io.typst.spigradle.replaceFileIfChanged
+import io.typst.spigradle.core.replaceFileIfChanged
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Project

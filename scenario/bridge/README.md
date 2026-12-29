@@ -9,7 +9,7 @@ scenario (.java) --> scenario-core --HTTP--> scenario-paper  (a server plugin)
 
 ## Files
 
-The SDK knows the directories that the games run in, see [scenario-core](../scenario-core/README.md). It reads two files in
+The SDK knows the directories that the games run in, see [scenario-core](../core/README.md). It reads two files in
 each:
 
 | Path              | Content                                                    |

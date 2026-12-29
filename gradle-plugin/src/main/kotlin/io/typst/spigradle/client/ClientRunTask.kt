@@ -16,6 +16,12 @@
 
 package io.typst.spigradle.client
 
+import io.typst.spigradle.core.GameBridge
+import io.typst.spigradle.core.client.ClientCommand
+import io.typst.spigradle.core.client.ClientGameDir
+import io.typst.spigradle.core.client.ClientLaunch
+import io.typst.spigradle.core.client.ServerJoiner
+import io.typst.spigradle.core.server.ServerAddress
 import io.typst.spigradle.scenario.ScenarioJar
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
@@ -33,8 +39,6 @@ import org.gradle.api.tasks.options.Option
 import org.gradle.process.ExecOperations
 import org.gradle.work.DisableCachingByDefault
 import java.io.File
-import java.io.IOException
-import java.nio.charset.Charset
 import javax.inject.Inject
 import kotlin.concurrent.thread
 
@@ -115,11 +119,11 @@ abstract class ClientRunTask @Inject constructor(private val execOperations: Exe
     @TaskAction
     fun run() {
         val dir = gameDir.get().asFile
-        ClientBridge.find(dir)?.let {
+        GameBridge.find(dir)?.let {
             throw GradleException("The client is already running (pid ${it.pid}), close it first.")
         }
         val launch = ClientLaunch.parse(launchFile.get().asFile.readText())
-        val server = DebugServerAddress.find(serverDir.get().asFile, serverProgramArgs.get())
+        val server = ServerAddress.find(serverDir.get().asFile, serverProgramArgs.get())
         ClientGameDir(dir).prepare()
         val mod = modDir.get().asFile.resolve("scenario-fabric.jar").takeIf { ScenarioJar.MOD.isBundled }
         if (mod != null) {
@@ -130,24 +134,23 @@ abstract class ClientRunTask @Inject constructor(private val execOperations: Exe
             }
             logger.lifecycle("Join the debug server in the game: $server")
         }
-        val hiddenArgs = if (hidden.get()) listOf("-Dscenario.hidden=true") else emptyList()
 
-        // the classpath is too long for a command line on Windows
         val argsFile = dir.resolve("client.args")
-        val args = hiddenArgs + createArgs(launch, version.get(), dir, mod, jvmArgs.get())
-        val charset = launcherCharset()
-        if (!args.all { charset.newEncoder().canEncode(it) }) {
+        val args = ClientCommand.createArgs(launch, version.get(), dir, mod, jvmArgs.get(), hidden.get())
+        if (!ClientCommand.writeArgsFile(argsFile, args)) {
             logger.warn(
-                "The client may not start: Java reads its arguments in $charset on this system, which lacks some " +
-                        "characters in the path of the project, the path of the Gradle user home or client.jvmArgs."
+                "The client may not start: Java reads its arguments in ${ClientCommand.launcherCharset()} on this system, " +
+                        "which lacks some characters in the path of the project, the path of the Gradle user home or " +
+                        "client.jvmArgs."
             )
         }
-        argsFile.writeText(args.joinToString("\n") { quoteJavaArg(it) }, charset)
 
         // only the mod can join the server
         val joiner = if (mod != null) thread(name = "spigradle-client-join", isDaemon = true) {
             try {
-                keepJoined(dir, server)
+                ServerJoiner.keepJoined(dir, server) {
+                    logger.lifecycle("Joining the debug server: $server")
+                }
             } catch (_: InterruptedException) {
                 // the game is closed
             }
@@ -156,95 +159,10 @@ abstract class ClientRunTask @Inject constructor(private val execOperations: Exe
             execOperations.exec {
                 workingDir = dir
                 commandLine(javaPath.get(), "@${argsFile.absolutePath}")
-                if (hidden.get()) {
-                    // OpenAL Soft, which the game plays sounds with
-                    environment("ALSOFT_DRIVERS", "null")
-                    // SDL, which the game uses since 26.3, takes the focus on older versions of macOS otherwise
-                    environment("SDL_MAC_BACKGROUND_APP", "1")
-                }
+                environment(ClientCommand.createEnvironment(hidden.get()))
             }
         } finally {
             joiner?.interrupt()
         }
-    }
-
-    /**
-     * Joins [server] once both the game and the server are ready, and again whenever the server is restarted.
-     */
-    private fun keepJoined(gameDir: File, server: DebugServerAddress) {
-        val joiner = ServerJoiner(server.toString(), server::isListening, server::isReady)
-        while (true) {
-            val bridge = ClientBridge.find(gameDir)
-            val inWorld = try {
-                bridge != null && joiner.update(bridge::call) {
-                    logger.lifecycle("Joining the debug server: $server")
-                }
-            } catch (_: IOException) {
-                false // the game is starting or stopping
-            }
-            Thread.sleep(if (inWorld) 1000 else 250)
-        }
-    }
-
-    companion object {
-        internal fun createArgs(
-            launch: ClientLaunch,
-            version: String,
-            gameDir: File,
-            mod: File?,
-            extraJvmArgs: List<String>,
-        ): List<String> {
-            val nativesDir = gameDir.resolve("natives").absolutePath
-            val placeholders = mapOf(
-                "natives_directory" to nativesDir,
-                "launcher_name" to "spigradle",
-                "launcher_version" to "1",
-            )
-            val versionArgs = launch.jvmArgs.map { arg ->
-                placeholders.entries.fold(arg) { xs, (key, value) -> xs.replace("\${$key}", value) }
-            }
-            return buildList {
-                addAll(versionArgs)
-                addAll(
-                    listOf(
-                        "-Xmx2G",
-                        // starts faster with a third of the CPU time, which the debug server needs at the same moment
-                        "-XX:TieredStopAtLevel=1",
-                        "-Dfabric.addMods=${(launch.mods + listOfNotNull(mod?.absolutePath)).joinToString(File.pathSeparator)}",
-                        // Gradle reads the output of the game in UTF-8
-                        "-Dstdout.encoding=UTF-8",
-                        "-Dstderr.encoding=UTF-8",
-                    )
-                )
-                addAll(DevAuth.createJvmArgs())
-                addAll(extraJvmArgs)
-                addAll(
-                    listOf(
-                        "-cp", launch.classpath.joinToString(File.pathSeparator),
-                        launch.mainClass,
-                        "--version", version,
-                        "--gameDir", gameDir.absolutePath,
-                        "--assetsDir", launch.assetsDir,
-                        "--assetIndex", launch.assetIndex,
-                        // DevAuth replaces them after it signs in
-                        "--username", "Player",
-                        "--accessToken", "0",
-                    )
-                )
-            }
-        }
-
-        /**
-         * Quotes [xs] for an [argument file](https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html#java-command-line-argument-files)
-         * of `java`.
-         */
-        internal fun quoteJavaArg(xs: String): String =
-            "\"" + xs.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
-
-        /**
-         * The launcher reads argument files with the code page of the system, not in UTF-8.
-         */
-        internal fun launcherCharset(): Charset =
-            System.getProperty("native.encoding")?.let { Charset.forName(it) } ?: Charsets.UTF_8
     }
 }

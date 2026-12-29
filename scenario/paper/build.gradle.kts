@@ -6,6 +6,8 @@ plugins {
 
 description = "A plugin that lets scenarios control and inspect the server."
 
+version = property("scenario.version") as String
+
 repositories {
     mavenCentral()
     spigotRepos.papermc()

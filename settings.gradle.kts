@@ -5,6 +5,8 @@ pluginManagement {
         mavenLocal()
         gradlePluginPortal()
         mavenCentral()
+        // Loom, for scenario-fabric
+        maven("https://maven.fabricmc.net/")
     }
 }
 
@@ -36,10 +38,14 @@ plugins {
 rootProject.name = "spigradle"
 
 include("gradle-plugin", "intellij-plugin")
-include("spigot-catalog", "bungee-catalog", "nukkit-catalog", "common-catalog")
 includeBuild("build-logic")
 
-// its jars are in the Gradle plugin; without the checkout they come from a Maven repository
-if (file("../scenario").isDirectory) {
-    includeBuild("../scenario")
+// The folders have short names, but the projects need their full ones: Gradle silently drops one of two projects with the
+// same group and name, and Maven has only the name.
+fun includeAs(name: String, folder: String) {
+    include(name)
+    project(":$name").projectDir = file(folder)
 }
+includeAs("spigradle-core", "core")
+listOf("spigot", "bungee", "nukkit", "common").forEach { includeAs("$it-catalog", "catalog/$it") }
+listOf("bridge", "core", "paper", "fabric").forEach { includeAs("scenario-$it", "scenario/$it") }

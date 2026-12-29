@@ -25,33 +25,31 @@ val scenarioJars = configurations.create("scenarioJars") {
         attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
     }
 }
-val scenarioVersion = property("scenario.version").toString()
 // they need a newer one than Spigradle
 val scenarioJava = extensions.getByType<JavaToolchainService>().launcherFor {
     languageVersion = JavaLanguageVersion.of(25)
 }
 
 dependencies {
-    scenarioJars("io.typst:scenario-core:$scenarioVersion") {
+    scenarioJars(project(":scenario-core")) {
         attributes {
             // with its dependencies in it
             attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.SHADOWED))
         }
     }
-    scenarioJars("io.typst:scenario-paper:$scenarioVersion")
-    scenarioJars("io.typst:scenario-fabric:$scenarioVersion")
+    scenarioJars(project(":scenario-paper"))
+    scenarioJars(project(":scenario-fabric"))
     compileOnly(libs.spigot.api) // make dokka resolve the spigot-api class
     implementation(libs.kotlin.stdlib)
-    implementation(libs.asm)
-    implementation(libs.gson)
+    implementation(project(":spigradle-core"))
     implementation(libs.snakeyamlEngine)
     implementation(libs.ideaExt.plugin)
     implementation(libs.commons.lang3)
     implementation(libs.commons.text)
-    implementation(libs.kotlinx.collections.immutable)
     testImplementation(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testImplementation(libs.kotlin.test.junit5)
+    testImplementation(libs.asm)
     testImplementation(gradleTestKit())
     testImplementation("io.typst:catalog")
 }

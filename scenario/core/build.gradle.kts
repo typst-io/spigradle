@@ -6,6 +6,8 @@ plugins {
 
 description = "The SDK that scenarios play Minecraft with, and the command that runs them."
 
+version = property("scenario.version") as String
+
 repositories {
     mavenCentral()
 }

@@ -16,6 +16,7 @@
 
 package io.typst.spigradle
 
+import io.typst.spigradle.core.fetchHttpGetToFile
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property

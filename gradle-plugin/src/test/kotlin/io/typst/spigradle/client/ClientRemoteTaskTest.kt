@@ -16,6 +16,7 @@
 
 package io.typst.spigradle.client
 
+import io.typst.spigradle.core.client.ClientInstaller
 import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
 import kotlin.test.Test
@@ -31,7 +32,7 @@ class ClientRemoteTaskTest {
         )
         assertEquals(
             listOf("26.1", "26.1.2", "26.4-rc-2", "26.10", "27.1"),
-            versions.filter { ClientDownloadTask.isSupported(it) }
+            versions.filter { ClientInstaller.isSupported(it) }
         )
     }
 

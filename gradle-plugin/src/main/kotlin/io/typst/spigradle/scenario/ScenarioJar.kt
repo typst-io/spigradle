@@ -16,13 +16,13 @@
 
 package io.typst.spigradle.scenario
 
-import io.typst.spigradle.replaceFileIfChanged
+import io.typst.spigradle.core.replaceFileIfChanged
 import org.gradle.api.GradleException
 import java.io.File
 import java.nio.file.FileSystemException
 
 /**
- * The jars of the project scenario that Spigradle contains to play in the games, see its `scenario-bridge/README.md`.
+ * The jars of the scenario modules, which play in the games, see `scenario/bridge/README.md`.
  */
 internal enum class ScenarioJar(private val resource: String, private val user: String) {
     SDK("scenario-core.jar", "a scenario"),

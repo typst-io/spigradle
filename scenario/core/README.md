@@ -1,13 +1,13 @@
 # scenario-core
 
 The SDK that scenarios play Minecraft with, and the command that runs them. It calls `scenario-paper` and
-`scenario-fabric`, see [scenario-bridge](../scenario-bridge/README.md) for the protocol.
+`scenario-fabric`, see [scenario-bridge](../bridge/README.md) for the protocol.
 
 ## Try it by hand
 
 `./gradlew setupScenario` of Spigradle does this, for the games in `.gradle/spigradle-debug/` of the project. Without it:
 
-1. `./gradlew :scenario-core:assemble`, and copy `scenario-core/build/libs/scenario-core-<version>-all.jar` to
+1. `./gradlew :scenario-core:assemble`, and copy `scenario/core/build/libs/scenario-core-<version>-all.jar` to
    `.gradle/scenario/sdk.jar` of the project.
 2. Write the options of the JVM to `.gradle/scenario/options`, one in a line:
 

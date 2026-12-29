@@ -16,10 +16,8 @@
 
 package io.typst.spigradle.spigot
 
-import io.typst.spigradle.RemoteFile
-import io.typst.spigradle.YamlValue
-import io.typst.spigradle.encodePathSegment
-import io.typst.spigradle.fetchHttpGetAsString
+import io.typst.spigradle.GradleInstallLog
+import io.typst.spigradle.core.server.PaperInstaller
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.RegularFileProperty
@@ -29,9 +27,7 @@ import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
-import java.net.URI
 import java.nio.file.Files
-import java.nio.file.Path
 
 /**
  * Downloads a Paper (or Spigot) server JAR from PaperMC's download API.
@@ -91,49 +87,13 @@ abstract class PaperDownloadTask : DefaultTask() {
     fun download() {
         val version = version.get()
         val target = outputFile.get().asFile.toPath()
-        val cached = Files.isRegularFile(target)
         if (offline.get()) {
-            if (!cached) {
+            if (!Files.isRegularFile(target)) {
                 throw GradleException("Paper $version isn't downloaded yet, run without --offline")
             }
             didWork = false
             return
         }
-        val build = try {
-            val buildJsonURI = URI("https://fill.papermc.io/v3/projects/paper/versions/${encodePathSegment(version)}/builds")
-            findLatestBuild(fetchHttpGetAsString(buildJsonURI).body(), version, target)
-        } catch (e: Exception) {
-            if (!cached) throw e
-            logger.warn("Couldn't check the latest build of Paper $version, using the cached jar: ${e.message}")
-            didWork = false
-            return
-        }
-        if (build.file.isDownloaded()) {
-            logger.info("Paper $version build #${build.id} is up to date")
-            didWork = false
-            return
-        }
-        logger.lifecycle("Downloading Paper $version build #${build.id}")
-        build.file.download()
-    }
-
-    companion object {
-        internal fun findLatestBuild(buildsJson: String, version: String, target: Path): PaperBuild {
-            val builds = YamlValue.parseJson(buildsJson).asList()?.mapNotNull { it.asMap() }
-                ?: throw IllegalStateException("Unknown json schema: $buildsJson")
-            val latest = builds.maxByOrNull {
-                (it["id"]?.value as? Number)?.toInt() ?: -1
-            } ?: throw IllegalStateException("No build of Paper $version")
-            val download = latest["downloads"]?.get("server:default")
-            val id = (latest["id"]?.value as? Number)?.toInt()
-            val url = download?.get("url")?.value?.toString()
-            val sha256 = download?.get("checksums")?.get("sha256")?.value?.toString()
-            if (id == null || url == null || sha256 == null) {
-                throw IllegalStateException("Unknown json schema: $buildsJson")
-            }
-            return PaperBuild(id, RemoteFile(URI(url), target, sha256, "SHA-256"))
-        }
+        didWork = PaperInstaller(version, GradleInstallLog(logger)).install(target)
     }
 }
-
-internal data class PaperBuild(val id: Int, val file: RemoteFile)

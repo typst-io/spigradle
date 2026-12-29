@@ -35,7 +35,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * The server or a client, called over HTTP. See {@code scenario-bridge/README.md} for the protocol.
+ * The server or a client, called over HTTP. See {@code scenario/bridge/README.md} for the protocol.
  */
 final class Game {
     private static final int CONNECT_TIMEOUT_MS = 3000;

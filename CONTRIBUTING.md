@@ -38,12 +38,19 @@ If you use IntelliJ IDEA, the IDE can automatically append this header, as long 
   - docs(spigradle-docs): Generate documentation with Dokka
   - java(spigradle-java): Centralizes the Java toolchain/version.
   - publish(spigradle-publish): Publishes plugins to the Gradle Plugin Portal.
+- core(spigradle-core): What Spigradle does without Gradle, for the Gradle plugin and whatever else needs it.
 - gradle-plugin: The Gradle plugins spigot, nukkit, bungee, ...
+- scenario: Lets an AI playtest plugins, see its [AGENTS.md](scenario/AGENTS.md).
+  - bridge(scenario-bridge)
+  - core(scenario-core)
+  - paper(scenario-paper)
+  - fabric(scenario-fabric)
 - intellij-plugin: The IntelliJ IDEA plugin, see its [README](intellij-plugin/README.md).
-- spigot-catalog
-- nukkit-catalog
-- bungee-catalog
-- common-catalog
+- catalog
+  - spigot(spigot-catalog)
+  - nukkit(nukkit-catalog)
+  - bungee(bungee-catalog)
+  - common(common-catalog)
 
 ## Versioning
 

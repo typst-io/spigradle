@@ -8,6 +8,8 @@ plugins {
 
 description = "A mod that lets scenarios play in the client."
 
+version = property("scenario.version") as String
+
 repositories {
     mavenCentral()
 }
@@ -70,7 +72,7 @@ tasks {
     test {
         useJUnitPlatform()
         // the names that the skill teaches have to exist
-        val names = rootProject.file("scenario-core/src/skill/names/26.1.md")
+        val names = file("../core/src/skill/names/26.1.md")
         inputs.file(names).withPathSensitivity(PathSensitivity.NONE)
         systemProperty("scenario.names", names.path)
     }

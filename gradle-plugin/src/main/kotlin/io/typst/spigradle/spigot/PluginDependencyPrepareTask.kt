@@ -17,12 +17,12 @@
 package io.typst.spigradle.spigot
 
 import io.typst.spigradle.DependencyResolutionResult
-import io.typst.spigradle.RemoteFile
-import io.typst.spigradle.YamlValue
-import io.typst.spigradle.encodePathSegment
-import io.typst.spigradle.fetchHttpGetAsByteArray
-import io.typst.spigradle.fetchHttpGetAsString
-import io.typst.spigradle.fetchHttpGetToFile
+import io.typst.spigradle.core.RemoteFile
+import io.typst.spigradle.core.YamlValue
+import io.typst.spigradle.core.encodePathSegment
+import io.typst.spigradle.core.fetchHttpGetAsByteArray
+import io.typst.spigradle.core.fetchHttpGetAsString
+import io.typst.spigradle.core.fetchHttpGetToFile
 import org.gradle.api.DefaultTask
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier

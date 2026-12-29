@@ -16,6 +16,7 @@
 
 package io.typst.spigradle.client
 
+import io.typst.spigradle.core.client.ClientInstaller
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
@@ -82,6 +83,6 @@ abstract class ClientExtension {
 
     init {
         hidden.convention(false)
-        fabricLoaderVersion.convention("0.20.1")
+        fabricLoaderVersion.convention(ClientInstaller.DEFAULT_FABRIC_LOADER_VERSION)
     }
 }

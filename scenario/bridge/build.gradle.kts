@@ -4,6 +4,13 @@ plugins {
 
 description = "The HTTP server that the SDK talks to a game with; bundled in scenario-paper and scenario-fabric."
 
+version = property("scenario.version") as String
+
+java {
+    // the games need it
+    toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+}
+
 dependencies {
     // the games have it
     compileOnly("com.google.code.gson:gson:2.11.0")
