@@ -224,13 +224,13 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
     }
 
     /*
-    localFile vs classpathFile 누굴 파싱할지 계산
+    Decides which file to parse, localFile or classpathFile.
 
-    outputFile 이 있으면:
-    - parsing 결과 내보냄
-    - parsing 결과가 없으면 존재하는 걸로만 간주
-    없으면:
-    - classpathFile 을 parsing 시도, 실패 시 다운로드
+    If there is an outputFile:
+    - returns what is parsed from it
+    - if nothing can be parsed, only takes it as existing
+    If there is none:
+    - tries to parse the classpathFile, and downloads the plugin if that fails
 
      */
     private fun findPluginDependency(name: String, classpathFile: File?): SpigotPluginDependency? {
