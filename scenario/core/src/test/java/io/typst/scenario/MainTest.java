@@ -221,8 +221,17 @@ class MainTest {
                     eventually(seconds(0.1), () -> server().java("3"), 0);
                     messages:
                       You said hi
-                    screen: closed
+                    screen: closed (every run starts with the menu closed, so open it first)
                 """, result.output);
+    }
+
+    @Test
+    void aMenuThatWasOpenIsJustClosed() throws Exception {
+        for (String use : List.of("screen()", "hover(13)")) {
+            Result result = run("-", "client(\"alice\")." + use + ";\ncheck(1, 2);");
+            assertEquals(1, result.exitCode, result.output);
+            assertTrue(result.output.endsWith("    screen: closed\n"), result.output);
+        }
     }
 
     @Test
@@ -306,7 +315,7 @@ class MainTest {
                 """);
         assertEquals(1, failed.exitCode, failed.output);
         assertTrue(failed.output.contains("      (1990 older ones)\n      spam 2490\n"), failed.output);
-        assertTrue(failed.output.endsWith("    screen: closed\n"), failed.output);
+        assertTrue(failed.output.endsWith("    screen: closed (every run starts with the menu closed, so open it first)\n"), failed.output);
     }
 
     @Test

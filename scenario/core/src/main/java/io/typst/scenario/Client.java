@@ -52,6 +52,7 @@ public final class Client {
     private int screenshots;
     private boolean isHolding;
     private boolean isWatching;
+    private boolean hasSeenMenu;
 
     Client(Game game, String name, long chatCursor, boolean hasPlugin) {
         this.game = game;
@@ -158,7 +159,9 @@ public final class Client {
     public Screen screen() {
         Map<String, Object> screen = Values.mapOf(Values.ofJson(read("screen.read", new JsonObject())));
         List<Map<String, Object>> widgets = Values.listOf(screen.get("widgets"));
-        return new Screen(Boolean.TRUE.equals(screen.get("open")), (String) screen.get("type"), (String) screen.get("title"),
+        boolean isOpen = Boolean.TRUE.equals(screen.get("open"));
+        hasSeenMenu |= isOpen;
+        return new Screen(isOpen, (String) screen.get("type"), (String) screen.get("title"),
                 itemsOf(screen.get("slots")), widgets.stream().map(it -> new Widget((String) it.get("type"), (String) it.get("text"),
                 Boolean.TRUE.equals(it.get("active")), it.get("value"))).toList(),
                 screen.get("carried") == null ? null : itemOf(Values.mapOf(screen.get("carried"))));
@@ -172,6 +175,7 @@ public final class Client {
         JsonObject params = new JsonObject();
         params.addProperty("slot", slot);
         hover(params);
+        hasSeenMenu = true;
     }
 
     /**
@@ -411,11 +415,13 @@ public final class Client {
     }
 
     /**
-     * The open screen for a person, e.g. {@code ContainerScreen "Shop"}.
+     * The open screen for a person, e.g. {@code ContainerScreen "Shop"}. An AI often goes on with the menu of the run before.
      */
     String describeScreen() {
         JsonObject screen = game.call("status", new JsonObject()).getAsJsonObject("screen");
-        return screen == null ? "closed"
-                : screen.get("type").getAsString() + " \"" + screen.get("title").getAsString() + '"';
+        if (screen == null) {
+            return hasSeenMenu ? "closed" : "closed (every run starts with the menu closed, so open it first)";
+        }
+        return screen.get("type").getAsString() + " \"" + screen.get("title").getAsString() + '"';
     }
 }
