@@ -32,7 +32,6 @@ import java.util.Map;
  * A running client, which plays as its player.
  */
 public final class Client {
-    private static final Path SCREENSHOTS = Path.of(".gradle/scenario/screenshots");
     // the mod doesn't remember more of the chat, and as many titles and action bars
     private static final int MAX_MESSAGES = 2000;
     private static final int MAX_KINDS = 4;
@@ -72,9 +71,10 @@ public final class Client {
     public Path screenshot() {
         syncBeforeReading();
         JsonObject image = game.call("screenshot", new JsonObject());
-        Path file = SCREENSHOTS.resolve(Main.scenarioName() + "-" + name + "-" + ++screenshots + ".png").toAbsolutePath();
+        Path file;
         try {
-            Files.createDirectories(file.getParent());
+            // running the scenario again takes it again, so nothing of it has to stay in the project
+            file = Files.createTempFile(Main.scenarioName() + "-" + name + "-" + ++screenshots + "-", ".png");
             Files.write(file, Base64.getDecoder().decode(image.get("data").getAsString()));
         } catch (IOException e) {
             throw new ScenarioException("The screenshot can't be saved: " + e, e);

@@ -48,6 +48,7 @@ class MainTest {
 
     @BeforeEach
     void start() throws IOException {
+        Files.createDirectory(project.resolve("temp"));
         server = new FakeGame(project.resolve(".gradle/spigradle-debug/paper"), null);
         alice = new FakeGame(project.resolve(".gradle/spigradle-debug/client"), "alice");
     }
@@ -61,7 +62,8 @@ class MainTest {
     private Process launch(String target, String input) throws IOException {
         Process process = new ProcessBuilder(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-XX:TieredStopAtLevel=1",
-                "-Dstdout.encoding=UTF-8", "-jar", System.getProperty("scenario-core.jar"), target
+                "-Dstdout.encoding=UTF-8", "-Djava.io.tmpdir=" + project.resolve("temp"),
+                "-jar", System.getProperty("scenario-core.jar"), target
         ).directory(project.toFile()).redirectErrorStream(true).start();
         try (var out = process.getOutputStream()) {
             out.write(input.getBytes(StandardCharsets.UTF_8));
@@ -104,8 +106,10 @@ class MainTest {
                 """);
         Result result = run("scenarios/Shop.java", "");
         assertEquals(0, result.exitCode, result.output);
-        Path screenshot = project.resolve(".gradle/scenario/screenshots/Shop-alice-1.png");
-        assertTrue(result.output.contains("shot " + screenshot.toRealPath()) || result.output.contains("shot " + screenshot), result.output);
+        Path screenshot = Path.of(result.output.lines().filter(line -> line.startsWith("shot ")).findFirst().orElseThrow()
+                .substring("shot ".length()));
+        assertEquals(project.resolve("temp"), screenshot.getParent());
+        assertTrue(screenshot.getFileName().toString().matches("Shop-alice-1-\\d+\\.png"), result.output);
         assertArrayEquals(new byte[]{1, 2, 3}, Files.readAllBytes(screenshot));
         assertTrue(result.output.lines().toList().getLast().matches("PASSED  Shop\\.java  \\d+\\.\\d s"), result.output);
         // the menu of the last scenario is closed first
