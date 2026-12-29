@@ -35,6 +35,7 @@ import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
+import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
 import net.minecraft.util.StringUtil;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
@@ -232,7 +233,8 @@ final class Screens {
     /**
      * Closes the open screen, if there is one. It sends the text of a sign, and respawns a dead player.
      *
-     * @param force also a screen that only its buttons close
+     * @param force also a screen that only its buttons close. The question for a resource pack stays: the server waits for
+     *              its answer
      */
     static void close(boolean force) throws RpcException {
         Screen screen = Compat.screen();
@@ -244,7 +246,9 @@ final class Screens {
         } else if (screen.shouldCloseOnEsc() || screen instanceof DisconnectedScreen) {
             screen.onClose();
         } else if (force) {
-            Compat.closeScreen();
+            if (!(screen instanceof ClientCommonPacketListenerImpl.PackConfirmScreen)) {
+                Compat.closeScreen();
+            }
         } else {
             throw new RpcException(screen.getClass().getSimpleName() + " can't be closed, click one of its buttons");
         }

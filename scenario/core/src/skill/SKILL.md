@@ -32,6 +32,7 @@ Just run it: it tells you if a game is off, and who is playing if you name a wro
 - `<<gradlew>> <<debug-task>>` builds the plugin and starts the server.
 - `<<gradlew>> <<client-task>> --hidden` runs until the client is closed, so run it in the background. It joins the server by itself. Leave out `--hidden` only if the user wants to see the window.
 - If the client doesn't start, it may be waiting for the user to sign in: give them the URL in its output.
+- The server may ask something before the player joins, e.g. whether to install its resource pack. Only `screen()`, `screenshot()`, `hover("text")`, `press` and `input` work until then, the rest needs the server: `alice.hover("Yes"); alice.press("left_click"); eventually(seconds(30), () -> !alice.screen().isOpen());`. `alice.screen()` shows the buttons.
 
 ## Functions
 

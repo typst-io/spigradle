@@ -357,6 +357,57 @@ class MainTest {
     }
 
     @Test
+    void theScreenWorksBeforeThePlayerHasJoined() throws Exception {
+        alice.isAsking = true;
+        Result result = run("-", """
+                var alice = client("alice");
+                check(alice.screen().type(), "PackConfirmScreen");
+                alice.screenshot();
+                alice.hover("Proceed");
+                alice.press("left_click");
+                eventually(() -> !alice.screen().isOpen());
+                alice.chat("hi");
+                check(alice.messages().contains("You said hi"));
+                """);
+        assertEquals(0, result.exitCode, result.output);
+        // it would close the question without an answer
+        assertFalse(alice.calls.contains("reset"));
+    }
+
+    @Test
+    void whatNeedsTheServerFailsBeforeThePlayerHasJoined() throws Exception {
+        for (String use : List.of("chat(\"hi\")", "messages()", "clearMessages()", "state()", "complete(\"/\")", "lookAt(1, 2, 3)",
+                "java(\"3\")", "watch(\"ClientboundSoundPacket\")", "unwatch(\"ClientboundSoundPacket\")")) {
+            alice.isAsking = true;
+            alice.actions.clear();
+            Result result = run("-", "check(true);\nclient(\"alice\")." + use + ";");
+            assertEquals(2, result.exitCode, use + result.output);
+            assertEquals("UNSURE  line 2  alice isn't on the server: PackConfirmScreen \"Resource pack\" is open. Before the player has "
+                    + "joined, only screen(), screenshot(), hover(\"text\"), press and input work. Click what the screen asks for, and "
+                    + "wait with eventually(seconds(30), () -> !client(\"alice\").screen().isOpen())", result.output.lines().findFirst().orElseThrow());
+            assertEquals(List.of(), alice.actions, use);
+        }
+    }
+
+    @Test
+    void errorsOfTheScreenAreShownBeforeThePlayerHasJoined() throws Exception {
+        alice.isAsking = true;
+        Result result = run("-", "client(\"alice\").hover(\"Nope\");");
+        assertTrue(result.output.startsWith("UNSURE  line 1  PackConfirmScreen has no button or text field 'Nope', there are: [Proceed]\n"),
+                result.output);
+    }
+
+    @Test
+    void theScreenOfALostPlayerThrows() throws Exception {
+        alice.disconnected = "You are banned";
+        for (String use : List.of("screen()", "screenshot()", "hover(\"Proceed\")", "press(\"left_click\")", "input(\"a\")")) {
+            Result result = run("-", "client(\"alice\")." + use + ";");
+            assertTrue(result.output.startsWith("UNSURE  line 1  alice was disconnected: You are banned\n"), use + result.output);
+        }
+        assertEquals(List.of(), alice.actions);
+    }
+
+    @Test
     void exceptionsOfThePluginAreShown() throws Exception {
         Result result = run("-", "server().java(\"log\");\ncheck(true);");
         assertEquals(0, result.exitCode, result.output);

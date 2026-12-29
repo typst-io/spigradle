@@ -53,3 +53,5 @@ A cache makes a short scenario take 0.4 s instead of 0.6 s. Run any scenario onc
   compiles them.
 - After each action of a player and before each look at a client, the SDK waits for a marker, see `Sync` in
   `scenario-fabric`. A new function of `Client` has to do it too.
+- Before the player has joined, nothing can answer the marker. Only the functions of the open screen go on without it, see
+  `Client.readScreen`: the player may have to answer a question of the server to join. All the others throw.

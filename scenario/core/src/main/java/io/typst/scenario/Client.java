@@ -69,8 +69,7 @@ public final class Client {
      * Saves what the player sees as an image, and returns its file.
      */
     public Path screenshot() {
-        syncBeforeReading();
-        JsonObject image = game.call("screenshot", new JsonObject());
+        JsonObject image = readScreen("screenshot", new JsonObject());
         Path file;
         try {
             // running the scenario again takes it again, so nothing of it has to stay in the project
@@ -100,7 +99,7 @@ public final class Client {
     public void input(String text) {
         JsonObject params = new JsonObject();
         params.addProperty("text", text);
-        act("screen.input", params);
+        actOnScreen("screen.input", params);
     }
 
     /**
@@ -157,7 +156,7 @@ public final class Client {
      * menu. An empty slot is null. A widget has {@code type(), text(), active(), value()}.
      */
     public Screen screen() {
-        Map<String, Object> screen = Values.mapOf(Values.ofJson(read("screen.read", new JsonObject())));
+        Map<String, Object> screen = Values.mapOf(Values.ofJson(readScreen("screen.read", new JsonObject())));
         List<Map<String, Object>> widgets = Values.listOf(screen.get("widgets"));
         boolean isOpen = Boolean.TRUE.equals(screen.get("open"));
         hasSeenMenu |= isOpen;
@@ -189,7 +188,7 @@ public final class Client {
     }
 
     private void hover(JsonObject params) {
-        read("mouse.hover", params);
+        readScreen("mouse.hover", params);
         // it has waited for the menu, so a click doesn't have to
         syncedCall = Game.calls();
         syncedAt = System.nanoTime();
@@ -204,7 +203,7 @@ public final class Client {
         if (keys.length == 0) {
             throw new IllegalArgumentException("press needs a key");
         }
-        act("keys", keysOf(keys, "press"));
+        actOnScreen("keys", keysOf(keys, "press"));
     }
 
     /**
@@ -215,14 +214,14 @@ public final class Client {
             throw new IllegalArgumentException("hold needs a key");
         }
         isHolding = true;
-        act("keys", keysOf(keys, "hold"));
+        actOnScreen("keys", keysOf(keys, "hold"));
     }
 
     /**
      * Lets go of the keys, or of all.
      */
     public void release(String... keys) {
-        act("keys", keysOf(keys, "release"));
+        actOnScreen("keys", keysOf(keys, "release"));
     }
 
     private static JsonObject keysOf(String[] keys, String mode) {
@@ -244,7 +243,9 @@ public final class Client {
         params.addProperty("x", x);
         params.addProperty("y", y);
         params.addProperty("z", z);
-        act("look", params);
+        syncBeforeReading();
+        call("look", params);
+        syncAfterActing();
     }
 
     /**
@@ -325,16 +326,42 @@ public final class Client {
         }
     }
 
-    private void act(String method, JsonObject params) {
-        // the menu may still be on its way
-        syncBeforeReading();
-        call(method, params);
-        syncAfterActing();
-    }
-
     private JsonObject read(String method, JsonObject params) {
         syncBeforeReading();
         return call(method, params);
+    }
+
+    /**
+     * Reads or uses the open screen, which works before the player has joined too: the server may ask something first, e.g.
+     * whether to install its resource pack. There is no player then whose packets could be waited for.
+     */
+    private JsonObject readScreen(String method, JsonObject params) {
+        try {
+            // the menu may still be on its way
+            syncBeforeReading();
+        } catch (ScenarioException e) {
+            if (!isBeforeJoining()) {
+                throw e;
+            }
+        }
+        try {
+            return game.call(method, params);
+        } catch (ScenarioException e) {
+            if (!isBeforeJoining()) {
+                requireOnline();
+            }
+            throw e;
+        }
+    }
+
+    private void actOnScreen(String method, JsonObject params) {
+        readScreen(method, params);
+        syncAfterActing();
+    }
+
+    private boolean isBeforeJoining() {
+        JsonObject status = game.call("status", new JsonObject());
+        return !status.get("inWorld").getAsBoolean() && !status.has("disconnected");
     }
 
     /**
@@ -410,8 +437,18 @@ public final class Client {
         if (status.get("inWorld").getAsBoolean()) {
             return status;
         }
-        throw new ScenarioException(name + (status.has("disconnected")
-                ? " was disconnected: " + status.get("disconnected").getAsString() : " isn't on a server"));
+        if (status.has("disconnected")) {
+            throw new ScenarioException(name + " was disconnected: " + status.get("disconnected").getAsString());
+        }
+        JsonObject screen = status.getAsJsonObject("screen");
+        throw new ScenarioException(name + " isn't on the server" + (screen == null ? "" : ": " + describe(screen) + " is open")
+                + ". Before the player has joined, only screen(), screenshot(), hover(\"text\"), press and input work. "
+                + "Click what the screen asks for, and wait with eventually(seconds(30), () -> !client(\"" + name
+                + "\").screen().isOpen())");
+    }
+
+    private static String describe(JsonObject screen) {
+        return screen.get("type").getAsString() + " \"" + screen.get("title").getAsString() + '"';
     }
 
     /**
@@ -422,6 +459,6 @@ public final class Client {
         if (screen == null) {
             return hasSeenMenu ? "closed" : "closed (every run starts with the menu closed, so open it first)";
         }
-        return screen.get("type").getAsString() + " \"" + screen.get("title").getAsString() + '"';
+        return describe(screen);
     }
 }

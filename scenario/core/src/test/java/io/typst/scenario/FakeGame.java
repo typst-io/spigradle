@@ -47,6 +47,9 @@ final class FakeGame implements AutoCloseable {
     final Journal chat = new Journal(2000);
     final CountDownLatch cancelled = new CountDownLatch(1);
     volatile String disconnected;
+    // the server asks something before the player joins, until its button is clicked
+    volatile boolean isAsking;
+    private volatile boolean hasAnswered;
     volatile boolean syncedWithPlugin;
     volatile boolean isScreenOpen = true;
     private final BridgeServer server;
@@ -60,15 +63,15 @@ final class FakeGame implements AutoCloseable {
         handlers.put("status", params -> {
             JsonObject status = new JsonObject();
             status.addProperty("username", username);
-            status.addProperty("inWorld", disconnected == null);
+            status.addProperty("inWorld", isInWorld());
             // like Gson, which leaves out the nulls of a record
             if (disconnected != null) {
                 status.addProperty("disconnected", disconnected);
             }
             status.addProperty("chatCursor", chat.cursor());
             JsonObject screen = new JsonObject();
-            screen.addProperty("type", "ContainerScreen");
-            screen.addProperty("title", "Shop");
+            screen.addProperty("type", isAsking ? "PackConfirmScreen" : "ContainerScreen");
+            screen.addProperty("title", isAsking ? "Resource pack" : "Shop");
             if (isScreenOpen) {
                 status.add("screen", screen);
             }
@@ -80,11 +83,21 @@ final class FakeGame implements AutoCloseable {
         });
         for (String method : List.of("keys", "look", "mouse.hover", "screen.input")) {
             handlers.put(method, params -> {
+                if (params.json().toString().contains("Nope")) {
+                    throw new RpcException("PackConfirmScreen has no button or text field 'Nope', there are: [Proceed]");
+                }
                 actions.add(method + " " + params.json());
+                if (isAsking && params.json().toString().contains("left_click")) {
+                    isAsking = false;
+                    isScreenOpen = false;
+                    hasAnswered = true;
+                }
                 return Map.of();
             });
         }
-        handlers.put("screen.read", params -> JsonParser.parseString("""
+        handlers.put("screen.read", params -> hasAnswered ? Map.of("open", false, "widgets", List.of()) : JsonParser.parseString(isAsking ? """
+                {"open": true, "type": "PackConfirmScreen", "title": "Resource pack",
+                "widgets": [{"type": "button", "text": "Proceed", "active": true}]}""" : """
                 {"open": true, "type": "ContainerScreen", "title": "Shop", "carried": {"id": "minecraft:dirt", "count": 1},
                 "slots": [{"slot": 13, "inventory": false, "id": "minecraft:stone", "count": 5, "name": "§eStone", "lore": ["§7Old"]},
                 {"slot": 36, "inventory": true, "id": "minecraft:stick", "count": 1}],
@@ -114,14 +127,14 @@ final class FakeGame implements AutoCloseable {
             handlers.put(kind + ".unwatch", params -> Map.of());
         }
         handlers.put("sync", params -> {
-            if (disconnected != null) {
+            if (!isInWorld()) {
                 throw new RpcException("The player isn't in a world");
             }
             syncedWithPlugin = params.getBoolean("plugin", false);
             return Map.of();
         });
         handlers.put("chat.send", params -> {
-            if (disconnected != null) {
+            if (!isInWorld()) {
                 throw new RpcException("The player isn't in a world");
             }
             String message = params.getString("message");
@@ -190,6 +203,10 @@ final class FakeGame implements AutoCloseable {
             }
         }
         return new JsonPrimitive(code);
+    }
+
+    private boolean isInWorld() {
+        return disconnected == null && !isAsking;
     }
 
     void say(String text) {

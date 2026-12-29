@@ -131,7 +131,6 @@ public final class Keys {
      * @return false if no screen is open, so that the keys belong to the world
      */
     private static boolean pressOnScreen(List<String> names, List<KeyMapping> keys, boolean isHeld) throws RpcException {
-        ScenarioMod.player();
         boolean clicks = keys.contains(options().keyAttack) || keys.contains(options().keyUse);
         if (!clicks) {
             Mouse.closeChat();
@@ -141,6 +140,10 @@ public final class Keys {
             return false;
         }
         for (String name : names) {
+            if (MOVING.contains(name) && Minecraft.getInstance().player == null) {
+                throw new RpcException("The player isn't in a world yet, so '" + name + "' does nothing. Only the open "
+                        + screen.getClass().getSimpleName() + " can be used");
+            }
             if (MOVING.contains(name)) {
                 throw new RpcException(screen.getClass().getSimpleName() + " is open, so '" + name
                         + "' does nothing. Close it first: press(\"" + ESCAPE + "\")");

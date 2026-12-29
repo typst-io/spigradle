@@ -88,7 +88,7 @@ Items are like the ones of the client, with `meta` for what else their `ItemMeta
 | `mouse.hover`  | `slot` or `text`, `since?=0`                                                                     | `{}` when a frame with the mouse there was drawn. `slot` is `-999` for next to the menu. `text` is of a button or a text field, or of a message after `since` if no menu is open: it opens the chat |
 | `keys`         | `keys: [name]`, `mode`                                                                           | `{}`: on the open screen if there is one, otherwise in the world                             |
 | `look`         | `x`, `y`, `z`                                                                                    | `{}`                                                                                       |
-| `reset`        |                                                                                                  | `{}`: it closes what is open, lets go of the keys and takes the mouse away                    |
+| `reset`        |                                                                                                  | `{}`: it closes what is open, except for the question for a resource pack, lets go of the keys and takes the mouse away |
 | `chat.send`    | `message` (a command if it starts with `/`), an error if the player is dead                                                      | `cursor` from before it was sent                                                            |
 | `chat.complete`| `text`                                                                                           | `suggestions: [text]`: what the tab key suggests after it                                  |
 | `sync`         | `plugin?=true`                                                                                   | `{}` when the server has handled what the player did, and the client has got what came of it. `plugin` is whether the server has `scenario-paper` |
@@ -117,6 +117,9 @@ Items are like the ones of the client, with `meta` for what else their `ItemMeta
   `release` (all of them without `keys`).
 - The mouse is only where the game believes that it is: the one of the user doesn't move. A button needs a `mouse.hover`
   before, and a `mouse.hover` while a button is held drags. Links, files and the clipboard in the chat aren't clicked.
+- Before the player is in a world, `screenshot`, `screen.read`, `screen.input`, `mouse.hover` and `keys` work on the open
+  screen, e.g. on the question for a resource pack (`PackConfirmScreen`). `sync`, `look`, `chat.send`, `chat.complete`,
+  `player.state` and `java.execute` are errors.
 - `escape` closes the open screen, if there is one: it sends the text of a sign, and respawns on the death screen.
 - `target` is what the crosshair is at: `{block, x, y, z, face}` or `{entity, name, x, y, z}`, or null.
 
