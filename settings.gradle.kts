@@ -48,4 +48,4 @@ fun includeAs(name: String, folder: String) {
 }
 includeAs("spigradle-core", "core")
 listOf("spigot", "bungee", "nukkit", "common").forEach { includeAs("$it-catalog", "catalog/$it") }
-listOf("bridge", "core", "paper", "fabric").forEach { includeAs("scenario-$it", "scenario/$it") }
+listOf("bridge", "core", "paper", "fabric", "standalone").forEach { includeAs("scenario-$it", "scenario/$it") }

@@ -215,12 +215,19 @@ abstract class ScenarioSetupTask @Inject constructor(private val execOperations:
             zip.getInputStream(zip.getEntry("io/typst/scenario/SKILL.md")).use { it.readBytes() }.decodeToString()
         }
         val folder = if (isSubproject()) "the folder `${projectPath()}` of the project" else "the top folder of the project"
+        val gradlew = gradlew()
         val values = mapOf(
             "name" to skillName.get(),
             "folder" to folder,
-            "gradlew" to gradlew(),
-            "debug-task" to debugTaskName.get(),
-            "client-task" to ClientTask.RUN_TASK_NAME,
+            "command" to "java -XX:VMOptionsFile=$SDK_PATH/options -jar $SDK_PATH/sdk.jar",
+            // of the example
+            "player" to "alice",
+            "log" to ".gradle/spigradle-debug/paper/logs/latest.log",
+            "games" to """
+                - `$gradlew ${debugTaskName.get()}` builds the plugin and starts the server.
+                - `$gradlew ${ClientTask.RUN_TASK_NAME} --hidden` runs until the client is closed, so run it in the background. It joins the server by itself. Leave out `--hidden` only if the user wants to see the window.
+                - If the client doesn't start, it may be waiting for the user to sign in: give them the URL in its output.
+            """.trimIndent(),
         )
         return PLACEHOLDER.replace(template) { match ->
             values[match.groupValues[1]] ?: throw IllegalStateException("Unknown placeholder in the skill: ${match.value}")

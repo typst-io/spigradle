@@ -45,6 +45,7 @@ If you use IntelliJ IDEA, the IDE can automatically append this header, as long 
   - core(scenario-core)
   - paper(scenario-paper)
   - fabric(scenario-fabric)
+  - standalone(scenario-standalone)
 - intellij-plugin: The IntelliJ IDEA plugin, see its [README](intellij-plugin/README.md).
 - catalog
   - spigot(spigot-catalog)

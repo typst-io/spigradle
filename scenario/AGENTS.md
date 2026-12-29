@@ -6,9 +6,10 @@ Scenario: lets an AI playtest Minecraft plugins on a real server and a real clie
 - `core`: the SDK that a scenario plays with, the command that runs it (`sdk.jar`), and the skill, generated from the comments of its public functions
 - `paper`: the plugin for the server
 - `fabric`: the mod for the client
+- `standalone`: `scenario.jar`, which downloads and starts the games by itself, for who doesn't use Gradle. The others must not depend on it
 
 ## Commands
-- Test: `./gradlew :scenario-bridge:test :scenario-core:test :scenario-paper:test :scenario-fabric:test`
+- Test: `./gradlew :scenario-bridge:test :scenario-core:test :scenario-paper:test :scenario-fabric:test :scenario-standalone:test`
 - Measure how much of the code of the client the SDK can access: `./gradlew :scenario-fabric:clientCoverage`
 
 ## Rules

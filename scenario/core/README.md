@@ -41,9 +41,10 @@ A cache makes a short scenario take 0.4 s instead of 0.6 s. Run any scenario onc
 |-------------------|---------------------------------------------------------------------------|------------------------------|
 | `<<name>>`        | The name of the skill, which its folder has too                           | `scenario`                   |
 | `<<folder>>`      | The folder with `.gradle/scenario`, where the commands run                | `the top folder of the project` |
-| `<<gradlew>>`     | Gradle, seen from that folder                                             | `./gradlew`                  |
-| `<<debug-task>>`  | The task that starts the server                                           | `debugShop`                  |
-| `<<client-task>>` | The task that starts a client                                             | `runClient`                  |
+| `<<command>>`     | What runs a scenario, without its file                                    | `java -jar .gradle/scenario/sdk.jar` |
+| `<<player>>`      | The name of the player in the example                                     | `alice`                      |
+| `<<games>>`       | A list of how the games are started                                       | ``- `./gradlew debugShop` starts the server.`` |
+| `<<log>>`         | The log of the server                                                     | `.gradle/spigradle-debug/paper/logs/latest.log` |
 
 ## Rules
 
