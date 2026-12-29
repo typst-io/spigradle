@@ -54,6 +54,10 @@ class ScenarioSetupGradleTest {
                 debugSpigot {
                     version.set('1.21.8')
                     eula.set(true)
+                    client {
+                        // Java 25 may not be installed
+                        javaHome = debugSpigot.javaHome
+                    }
                 }
                 // not the one of who runs the tests
                 setupScenario {
