@@ -382,7 +382,8 @@ class MainTest {
             alice.actions.clear();
             Result result = run("-", "check(true);\nclient(\"alice\")." + use + ";");
             assertEquals(2, result.exitCode, use + result.output);
-            assertEquals("UNSURE  line 2  alice isn't on the server: PackConfirmScreen \"Resource pack\" is open. Before the player has "
+            assertEquals("UNSURE  line 2  alice isn't on the server: PackConfirmScreen \"Resource pack\" is open, with the buttons "
+                    + "[Proceed, Disconnect]. Before the player has "
                     + "joined, only screen(), screenshot(), hover(\"text\"), press and input work. Click what the screen asks for, and "
                     + "wait with eventually(seconds(30), () -> !client(\"alice\").screen().isOpen())", result.output.lines().findFirst().orElseThrow());
             assertEquals(List.of(), alice.actions, use);
@@ -405,6 +406,72 @@ class MainTest {
             assertTrue(result.output.startsWith("UNSURE  line 1  alice was disconnected: You are banned\n"), use + result.output);
         }
         assertEquals(List.of(), alice.actions);
+    }
+
+    @Test
+    void aWaitEndsAsSoonAsThePlayerIsLost() throws Exception {
+        for (String wait : List.of("delay(seconds(25));", "delay(ticks(500));", "eventually(seconds(25), () -> server().java(\"3\"), 4);",
+                "continually(ticks(500), () -> server().java(\"3\"), 3);")) {
+            alice.disconnected = null;
+            alice.calls.clear();
+            Process process = launch("-", "client(\"alice\").chat(\"hi\");\n" + wait);
+            // it's kicked while the scenario waits
+            for (int i = 0; i < 500 && !alice.calls.contains("chat.send"); i++) {
+                Thread.sleep(10);
+            }
+            Thread.sleep(500);
+            assertTrue(process.isAlive(), wait);
+            long kickedAt = System.nanoTime();
+            alice.disconnected = "You are banned";
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+            assertTrue(System.nanoTime() - kickedAt < TimeUnit.SECONDS.toNanos(5), wait);
+            assertTrue(output.startsWith("UNSURE  line 2  alice was disconnected: You are banned\n    " + wait + "\n"), wait + output);
+        }
+    }
+
+    @Test
+    void theServerCanBeSeenAfterThePlayerIsLost() throws Exception {
+        Result result = run("-", """
+                client("alice").chat("/leave");
+                System.out.println("banned: " + server().java("3"));
+                eventually(() -> server().java("3"), 3);
+                """);
+        assertEquals(2, result.exitCode, result.output);
+        assertTrue(result.output.startsWith("banned: 3\nUNSURE  alice was disconnected: Kicked for spamming\n"), result.output);
+    }
+
+    @Test
+    void aWaitEndsAtAQuestionOfTheServer() throws Exception {
+        alice.isAsking = true;
+        String code = "client(\"alice\");\neventually(seconds(25), () -> server().java(\"3\"), 4);";
+        Result result = run("-", code);
+        assertTrue(result.output.startsWith("UNSURE  line 2  alice isn't on the server: PackConfirmScreen \"Resource pack\" is open, "
+                + "with the buttons [Proceed, Disconnect]. Before"), result.output);
+        alice.isAsking = false;
+        alice.isAskingInWorld = true;
+        result = run("-", code);
+        assertTrue(result.output.startsWith("UNSURE  line 2  The server waits for an answer of alice: PackConfirmScreen \"Resource pack\" "
+                + "is open, with the buttons [Proceed, Disconnect]. Click one with hover(\"text\") and press(\"left_click\")\n"),
+                result.output);
+    }
+
+    @Test
+    void aPlayerWhoIsJoiningIsWaitedFor() throws Exception {
+        alice.isJoining = true;
+        Result result = run("-", "client(\"alice\");\neventually(seconds(1), () -> server().java(\"3\"), 4);");
+        String line = result.output.lines().findFirst().orElseThrow();
+        assertTrue(line.startsWith("UNSURE  line 2  alice isn't on the server: ConnectScreen \"Connecting\" is open. Before"), line);
+        assertTrue(line.endsWith(", and expected 4, but was 3 after 1 s"), line);
+    }
+
+    @Test
+    void anErrorOfTheServerComesAfterTheLostPlayer() throws Exception {
+        String code = "client(\"alice\");\nserver().java(\"error\");";
+        assertTrue(run("-", code).output.startsWith("UNSURE  line 2  java.lang.NullPointerException\n"));
+        alice.disconnected = "You are banned";
+        Result result = run("-", code);
+        assertTrue(result.output.startsWith("UNSURE  line 2  alice was disconnected: You are banned, and java.lang.NullPointerException\n"),
+                result.output);
     }
 
     @Test

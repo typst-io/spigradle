@@ -42,7 +42,7 @@ import java.util.function.Function;
  * Presses the keys and the mouse buttons of the player, whatever they are bound to: on the open screen, or in the world.
  */
 public final class Keys {
-    private static final String ESCAPE = "escape";
+    static final String ESCAPE = "escape";
     private static final Map<String, Function<Options, KeyMapping>> KEYS = new LinkedHashMap<>();
     // they do nothing on a screen
     private static final Set<String> MOVING = Set.of("forward", "back", "left", "right", "jump");
@@ -145,8 +145,8 @@ public final class Keys {
                         + screen.getClass().getSimpleName() + " can be used");
             }
             if (MOVING.contains(name)) {
-                throw new RpcException(screen.getClass().getSimpleName() + " is open, so '" + name
-                        + "' does nothing. Close it first: press(\"" + ESCAPE + "\")");
+                throw new RpcException(screen.getClass().getSimpleName() + " is open, so '" + name + "' does nothing. "
+                        + Screens.describeWayOut(screen));
             }
         }
         int modifiers = modifiersOf(keys);
@@ -230,7 +230,7 @@ public final class Keys {
         Mouse.closeChat();
         Screen screen = Compat.screen();
         if (screen != null) {
-            throw new RpcException(screen.getClass().getSimpleName() + " is open. Close it first: press(\"" + ESCAPE + "\")");
+            throw new RpcException(screen.getClass().getSimpleName() + " is open. " + Screens.describeWayOut(screen));
         }
         return player;
     }

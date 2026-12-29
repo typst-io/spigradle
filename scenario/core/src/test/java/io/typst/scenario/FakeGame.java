@@ -49,6 +49,9 @@ final class FakeGame implements AutoCloseable {
     volatile String disconnected;
     // the server asks something before the player joins, until its button is clicked
     volatile boolean isAsking;
+    volatile boolean isAskingInWorld;
+    // the player joins, and has nothing to answer
+    volatile boolean isJoining;
     private volatile boolean hasAnswered;
     volatile boolean syncedWithPlugin;
     volatile boolean isScreenOpen = true;
@@ -70,10 +73,17 @@ final class FakeGame implements AutoCloseable {
             }
             status.addProperty("chatCursor", chat.cursor());
             JsonObject screen = new JsonObject();
-            screen.addProperty("type", isAsking ? "PackConfirmScreen" : "ContainerScreen");
-            screen.addProperty("title", isAsking ? "Resource pack" : "Shop");
-            if (isScreenOpen) {
+            boolean isQuestion = isAsking || isAskingInWorld;
+            screen.addProperty("type", isQuestion ? "PackConfirmScreen" : isJoining ? "ConnectScreen" : "ContainerScreen");
+            screen.addProperty("title", isQuestion ? "Resource pack" : isJoining ? "Connecting" : "Shop");
+            if (isScreenOpen || isQuestion) {
                 status.add("screen", screen);
+            }
+            if (isQuestion) {
+                JsonArray buttons = new JsonArray();
+                buttons.add("Proceed");
+                buttons.add("Disconnect");
+                status.add("question", buttons);
             }
             return status;
         });
@@ -206,7 +216,7 @@ final class FakeGame implements AutoCloseable {
     }
 
     private boolean isInWorld() {
-        return disconnected == null && !isAsking;
+        return disconnected == null && !isAsking && !isJoining;
     }
 
     void say(String text) {

@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static io.typst.scenario.Scenario.check;
 import static io.typst.scenario.Scenario.continually;
+import static io.typst.scenario.Scenario.delay;
 import static io.typst.scenario.Scenario.eventually;
 import static io.typst.scenario.Scenario.seconds;
 import static io.typst.scenario.Scenario.ticks;
@@ -76,6 +77,15 @@ class ScenarioTest {
         String message = assertThrows(AssertionError.class,
                 () -> continually(seconds(30), calls::incrementAndGet, calls.get() + 1)).getMessage();
         assertTrue(message.matches("expected \\d+, but was \\d+ after 0\\.\\d s, before 30 s were over"), message);
+    }
+
+    @Test
+    void delayTakesTheWholeTime() {
+        long start = System.nanoTime();
+        delay(seconds(0.6));
+        long millis = (System.nanoTime() - start) / 1_000_000;
+        assertTrue(millis >= 600 && millis < 800, millis + " ms");
+        delay(ticks(0));
     }
 
     @Test

@@ -24,6 +24,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import io.typst.scenario.bridge.Journal;
 import io.typst.scenario.bridge.Params;
 import io.typst.scenario.bridge.RpcException;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -116,6 +117,12 @@ public final class Chat {
         }
         return GameThread.call(() -> {
             requireAlive(ScenarioMod.player());
+            Screen screen = Compat.screen();
+            if (Screens.isQuestion(screen)) {
+                // a menu that comes of the message would replace it, and nobody would know that it was there
+                throw new RpcException(screen.getClass().getSimpleName() + " is open, so the player can't chat. "
+                        + Screens.describeWayOut(screen));
+            }
             ClientPacketListener connection = ScenarioMod.player().connection;
             long cursor = MESSAGES.cursor();
             if (message.startsWith("/")) {

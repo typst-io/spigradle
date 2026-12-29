@@ -35,6 +35,7 @@ import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
+import net.minecraft.client.gui.screens.multiplayer.CodeOfConductScreen;
 import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
 import net.minecraft.util.StringUtil;
 import net.minecraft.world.entity.player.Inventory;
@@ -50,6 +51,7 @@ import java.util.Map;
  */
 final class Screens {
     private static final String TEXT = "text";
+    private static final String BUTTON = "button";
 
     private Screens() {
     }
@@ -74,7 +76,7 @@ final class Screens {
                 case EditBox _, MultiLineEditBox _ -> "text_field";
                 case Checkbox _ -> "checkbox";
                 case AbstractSliderButton _ -> "slider";
-                case AbstractButton _ -> "button";
+                case AbstractButton _ -> BUTTON;
                 default -> TEXT;
             };
         }
@@ -134,6 +136,25 @@ final class Screens {
                 result.add(new Widget(widget, path));
             }
         }
+    }
+
+    /**
+     * Whether the server waits until the player has clicked a button there, and does nothing else for the player until then.
+     */
+    static boolean isQuestion(Screen screen) {
+        return screen instanceof ClientCommonPacketListenerImpl.PackConfirmScreen || screen instanceof CodeOfConductScreen;
+    }
+
+    static List<String> findButtons(Screen screen) {
+        return findWidgets(screen).stream().filter(it -> it.type().equals(BUTTON)).map(Widget::text).toList();
+    }
+
+    /**
+     * What to do before the player can do something else than to use the screen.
+     */
+    static String describeWayOut(Screen screen) {
+        return isQuestion(screen) ? "Click one of its buttons first: " + findButtons(screen)
+                : "Close it first: press(\"" + Keys.ESCAPE + "\")";
     }
 
     private static WidgetInfo describe(Widget found) {
@@ -233,8 +254,7 @@ final class Screens {
     /**
      * Closes the open screen, if there is one. It sends the text of a sign, and respawns a dead player.
      *
-     * @param force also a screen that only its buttons close. The question for a resource pack stays: the server waits for
-     *              its answer
+     * @param force also a screen that only its buttons close, but not a question of the server
      */
     static void close(boolean force) throws RpcException {
         Screen screen = Compat.screen();
@@ -246,7 +266,7 @@ final class Screens {
         } else if (screen.shouldCloseOnEsc() || screen instanceof DisconnectedScreen) {
             screen.onClose();
         } else if (force) {
-            if (!(screen instanceof ClientCommonPacketListenerImpl.PackConfirmScreen)) {
+            if (!isQuestion(screen)) {
                 Compat.closeScreen();
             }
         } else {

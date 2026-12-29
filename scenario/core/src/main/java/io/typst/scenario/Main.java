@@ -213,8 +213,16 @@ public final class Main {
                     : end(Verdict.UNSURE, 0, "nothing was checked: use check, eventually or continually", games);
         }
         int line = code.lineOf(thrown[0].getStackTrace());
-        return end(Verdict.UNSURE, line,
-                thrown[0] instanceof ScenarioException ? thrown[0].getMessage() : thrown[0].toString(), games);
+        String message = thrown[0] instanceof ScenarioException ? thrown[0].getMessage() : thrown[0].toString();
+        return end(Verdict.UNSURE, line, lost == null || isAboutPlayer(thrown[0]) ? message : lost + ", and " + message, games);
+    }
+
+    /**
+     * Whether it already says what is wrong with the player. What the code of the server throws doesn't: without its player,
+     * it's often a NullPointerException.
+     */
+    private static boolean isAboutPlayer(Throwable thrown) {
+        return Stream.of(thrown.getStackTrace()).anyMatch(it -> it.getClassName().equals(Client.class.getName()));
     }
 
     /**

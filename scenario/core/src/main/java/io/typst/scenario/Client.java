@@ -429,22 +429,58 @@ public final class Client {
     }
 
     /**
+     * Unlike {@link #requireOnline}, it lets a player join who has nothing to answer.
+     *
+     * @throws ScenarioException if nothing can happen to the player anymore, or not before a button is clicked
+     */
+    void requirePlayer() {
+        JsonObject status;
+        try {
+            status = game.call("status", new JsonObject());
+        } catch (ScenarioException e) {
+            if (game.isRunning()) {
+                // it's only busy, e.g. with loading a resource pack
+                return;
+            }
+            throw e;
+        }
+        if (status.has("disconnected") || status.has("question")) {
+            requireOnline(status);
+            // a player who is in a world may be asked too
+            throw new ScenarioException("The server waits for an answer of " + name + ": " + describeQuestion(status)
+                    + ". Click one with hover(\"text\") and press(\"left_click\")");
+        }
+    }
+
+    /**
      * @return the status of the client
      * @throws ScenarioException if the player isn't on a server
      */
     JsonObject requireOnline() {
         JsonObject status = game.call("status", new JsonObject());
+        requireOnline(status);
+        return status;
+    }
+
+    private void requireOnline(JsonObject status) {
         if (status.get("inWorld").getAsBoolean()) {
-            return status;
+            return;
         }
         if (status.has("disconnected")) {
             throw new ScenarioException(name + " was disconnected: " + status.get("disconnected").getAsString());
         }
-        JsonObject screen = status.getAsJsonObject("screen");
-        throw new ScenarioException(name + " isn't on the server" + (screen == null ? "" : ": " + describe(screen) + " is open")
+        throw new ScenarioException(name + " isn't on the server" + (status.has("screen") ? ": " + describeQuestion(status) : "")
                 + ". Before the player has joined, only screen(), screenshot(), hover(\"text\"), press and input work. "
                 + "Click what the screen asks for, and wait with eventually(seconds(30), () -> !client(\"" + name
                 + "\").screen().isOpen())");
+    }
+
+    /**
+     * The open screen, with its buttons if the server waits for the player to click one.
+     */
+    private static String describeQuestion(JsonObject status) {
+        return describe(status.getAsJsonObject("screen")) + " is open"
+                + (status.has("question") ? ", with the buttons " + Values.ofJson(status.get("question")) : "");
     }
 
     private static String describe(JsonObject screen) {

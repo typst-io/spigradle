@@ -61,7 +61,10 @@ public final class Scenario {
      * and {@code eventually} is better to wait for something.
      */
     public static void delay(Span time) {
-        time.sleep();
+        Span.Deadline deadline = time.start();
+        while (!deadline.await(Games.LOOK_MILLIS)) {
+            Games.requirePlayers();
+        }
     }
 
     /**
@@ -132,6 +135,7 @@ public final class Scenario {
             if (isLast) {
                 throw fail(Values.describeMismatch(value, expected) + " after " + timeout);
             }
+            Games.requirePlayers();
             Span.sleepMillis(POLL_MILLIS);
         }
     }
@@ -160,6 +164,7 @@ public final class Scenario {
             if (isLast) {
                 return;
             }
+            Games.requirePlayers();
             Span.sleepMillis(POLL_MILLIS);
         }
     }

@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /**
@@ -43,6 +44,9 @@ final class Games {
     // far behind the text of the file: Windows doesn't let others read what is locked
     private static final long LOCK_POSITION = 1L << 40;
 
+    // how soon a wait ends after the player was lost; the client answers between two frames
+    static final long LOOK_MILLIS = 250;
+
     private static Games current;
 
     private final Game server;
@@ -52,6 +56,7 @@ final class Games {
     private final List<FileLock> locks = new ArrayList<>();
     private final Map<String, Client> used = new LinkedHashMap<>();
     private Server usedServer;
+    private volatile long lookedAt = System.nanoTime();
 
     /**
      * Another scenario plays in one of the games.
@@ -89,6 +94,23 @@ final class Games {
                     clientDirectories());
         }
         return current;
+    }
+
+    /**
+     * Ends a wait that is in vain, now and then while something is waited for.
+     *
+     * @throws ScenarioException if a player that the scenario has asked for was disconnected, or has to answer the server
+     */
+    static void requirePlayers() {
+        Games games;
+        synchronized (Games.class) {
+            games = current;
+        }
+        if (games == null || System.nanoTime() - games.lookedAt < TimeUnit.MILLISECONDS.toNanos(LOOK_MILLIS)) {
+            return;
+        }
+        games.lookedAt = System.nanoTime();
+        games.used().forEach(Client::requirePlayer);
     }
 
     private static List<Path> clientDirectories() {
@@ -147,7 +169,7 @@ final class Games {
         return new Client(game, status.get("username").getAsString(), status.get("chatCursor").getAsLong(), hasPlugin);
     }
 
-    Client client(String name) {
+    synchronized Client client(String name) {
         Client client = clients.get(name);
         if (client == null) {
             throw new ScenarioException(clients.isEmpty() ? "No client is running"
@@ -171,7 +193,7 @@ final class Games {
     /**
      * The clients that the scenario has asked for.
      */
-    List<Client> used() {
+    synchronized List<Client> used() {
         return List.copyOf(used.values());
     }
 

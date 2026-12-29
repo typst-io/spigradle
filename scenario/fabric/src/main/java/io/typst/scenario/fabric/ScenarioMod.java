@@ -36,6 +36,7 @@ import net.minecraft.client.player.LocalPlayer;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -94,7 +95,7 @@ public final class ScenarioMod {
     }
 
     private record Status(boolean ready, String minecraftVersion, String username, boolean inWorld, String server,
-                          String disconnected, ScreenInfo screen, long chatCursor) {
+                          String disconnected, ScreenInfo screen, List<String> question, long chatCursor) {
     }
 
     private record ScreenInfo(String type, String title) {
@@ -112,6 +113,7 @@ public final class ScenarioMod {
                 server == null ? null : server.ip,
                 screen instanceof DisconnectedScreen lost ? Texts.plain(lost.details.reason()) : null,
                 screen == null ? null : new ScreenInfo(screen.getClass().getSimpleName(), Texts.plain(screen.getTitle())),
+                Screens.isQuestion(screen) ? Screens.findButtons(screen) : null,
                 Chat.cursor()
         );
     }

@@ -18,8 +18,9 @@ package io.typst.scenario;
 
 import java.math.BigDecimal;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * A time with its unit, made by {@link Scenario#ticks} or {@link Scenario#seconds}.
@@ -37,6 +38,48 @@ public record Span(double count, Unit unit) {
      */
     interface Deadline {
         boolean isOver();
+
+        /**
+         * Waits until the time is over, but not much longer than {@code millis}.
+         *
+         * @return whether it's over
+         */
+        boolean await(long millis);
+    }
+
+    private record Clock(long end) implements Deadline {
+        @Override
+        public boolean isOver() {
+            return end - System.nanoTime() <= 0;
+        }
+
+        @Override
+        public boolean await(long millis) {
+            long rest = TimeUnit.NANOSECONDS.toMillis(end - System.nanoTime()) + 1;
+            sleepMillis(Math.clamp(rest, 0, millis));
+            return isOver();
+        }
+    }
+
+    private record TickClock(CompletableFuture<Void> ticks) implements Deadline {
+        @Override
+        public boolean isOver() {
+            return ticks.isDone() && await(0);
+        }
+
+        @Override
+        public boolean await(long millis) {
+            try {
+                ticks.get(millis, TimeUnit.MILLISECONDS);
+                return true;
+            } catch (TimeoutException e) {
+                return false;
+            } catch (ExecutionException e) {
+                throw e.getCause() instanceof ScenarioException cause ? cause : new IllegalStateException(e.getCause());
+            } catch (InterruptedException e) {
+                throw new ScenarioException("Cancelled", e);
+            }
+        }
     }
 
     public Span {
@@ -47,31 +90,11 @@ public record Span(double count, Unit unit) {
 
     Deadline start() {
         if (unit == Unit.SECONDS) {
-            long end = System.nanoTime() + (long) (count * TimeUnit.SECONDS.toNanos(1));
-            return () -> System.nanoTime() - end >= 0;
+            return new Clock(System.nanoTime() + (long) (count * TimeUnit.SECONDS.toNanos(1)));
         }
         // only the game knows when its ticks are over
-        CompletableFuture<Void> ticks = CompletableFuture.runAsync(this::sleep, task -> Thread.ofVirtual().start(task));
-        return () -> {
-            if (ticks.isCompletedExceptionally()) {
-                try {
-                    ticks.join();
-                } catch (CompletionException e) {
-                    throw e.getCause() instanceof ScenarioException cause ? cause : e;
-                }
-            }
-            return ticks.isDone();
-        };
-    }
-
-    void sleep() {
-        if (unit == Unit.TICKS) {
-            if (count >= 1) {
-                Games.current().waitTicks((int) count);
-            }
-            return;
-        }
-        sleepMillis((long) (count * 1000));
+        return new TickClock(count < 1 ? CompletableFuture.completedFuture(null)
+                : CompletableFuture.runAsync(() -> Games.current().waitTicks((int) count), task -> Thread.ofVirtual().start(task)));
     }
 
     static void sleepMillis(long millis) {

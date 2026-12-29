@@ -80,7 +80,7 @@ Items are like the ones of the client, with `meta` for what else their `ItemMeta
 
 | Method         | Parameters                                                                                       | Result                                                                                     |
 |----------------|--------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-| `status`       |                                                                                                  | `ready` (it has finished loading and shows its first screen), `minecraftVersion`, `username`, `inWorld`, `server` (address or null), `disconnected` (why, while the screen shows it, or null), `screen: {type, title}` or null, `chatCursor` |
+| `status`       |                                                                                                  | `ready` (it has finished loading and shows its first screen), `minecraftVersion`, `username`, `inWorld`, `server` (address or null), `disconnected` (why, while the screen shows it, or null), `screen: {type, title}` or null, `question: [button]` (the buttons of the open screen if the server waits until one is clicked, or null), `chatCursor` |
 | `server.join`  | `address`                                                                                        | `{}` when it starts to connect; an error unless the title, multiplayer or disconnected screen is open |
 | `screenshot`   | `hud?=true`, `maxSize?=1280`                                                                      | `mimeType`, `data` (base64), `width`, `height`                                              |
 | `screen.read`  |                                                                                                  | `open`, `type`, `title`, `carried: item?` (by the mouse), `slots?: [{slot, inventory, ...item}]`, `widgets: [{type, text, active, value?}]` |
@@ -88,8 +88,8 @@ Items are like the ones of the client, with `meta` for what else their `ItemMeta
 | `mouse.hover`  | `slot` or `text`, `since?=0`                                                                     | `{}` when a frame with the mouse there was drawn. `slot` is `-999` for next to the menu. `text` is of a button or a text field, or of a message after `since` if no menu is open: it opens the chat |
 | `keys`         | `keys: [name]`, `mode`                                                                           | `{}`: on the open screen if there is one, otherwise in the world                             |
 | `look`         | `x`, `y`, `z`                                                                                    | `{}`                                                                                       |
-| `reset`        |                                                                                                  | `{}`: it closes what is open, except for the question for a resource pack, lets go of the keys and takes the mouse away |
-| `chat.send`    | `message` (a command if it starts with `/`), an error if the player is dead                                                      | `cursor` from before it was sent                                                            |
+| `reset`        |                                                                                                  | `{}`: it closes what is open, except for a `question` of the server, lets go of the keys and takes the mouse away |
+| `chat.send`    | `message` (a command if it starts with `/`), an error if the player is dead or has a `question` open                                                      | `cursor` from before it was sent                                                            |
 | `chat.complete`| `text`                                                                                           | `suggestions: [text]`: what the tab key suggests after it                                  |
 | `sync`         | `plugin?=true`                                                                                   | `{}` when the server has handled what the player did, and the client has got what came of it. `plugin` is whether the server has `scenario-paper` |
 | `chat.read`    | `since?=0`, `limit?=50`                                                                          | `cursor`, `messages: [{seq, time, kind, text}]`                                  |
@@ -120,6 +120,8 @@ Items are like the ones of the client, with `meta` for what else their `ItemMeta
 - Before the player is in a world, `screenshot`, `screen.read`, `screen.input`, `mouse.hover` and `keys` work on the open
   screen, e.g. on the question for a resource pack (`PackConfirmScreen`). `sync`, `look`, `chat.send`, `chat.complete`,
   `player.state` and `java.execute` are errors.
+- A `question` is the one for a resource pack (`PackConfirmScreen`), also in a world, or the code of conduct of the server
+  (`CodeOfConductScreen`). A dialog isn't one: it may only tell something.
 - `escape` closes the open screen, if there is one: it sends the text of a sign, and respawns on the death screen.
 - `target` is what the crosshair is at: `{block, x, y, z, face}` or `{entity, name, x, y, z}`, or null.
 
