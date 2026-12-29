@@ -58,6 +58,9 @@ packages of `org.bukkit` that the server has and `java.util` are imported, excep
 
 `plugin` is the name of the plugin whose classes come first: another one can have an other version of a library.
 
+A returned text of more than 10,000 characters, or a value with more than 1,000 elements, is an error, in the client too: a
+check could pass although what is left out is wrong. The values of events and packets are shortened instead.
+
 `wait(ticks);` in the code pauses it without blocking the main thread, also in loops and in `if`: what follows is compiled
 as a callback, see `WaitRewriter`. It doesn't work in a lambda, a class or `synchronized`. A code that takes too long is
 stopped at a `wait`, and only what is in its `finally` still runs.

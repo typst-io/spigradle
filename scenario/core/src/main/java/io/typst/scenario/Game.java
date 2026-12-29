@@ -31,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -52,9 +53,15 @@ final class Game {
     // to all the games
     private static final AtomicLong CALLS = new AtomicLong();
 
+    // the only place where a game may be, so the token isn't sent anywhere else
+    private static final Set<String> LOOPBACK_HOSTS = Set.of("127.0.0.1", "localhost", "[::1]");
+    // a file system may round the time of the file down, FAT by 2 seconds
+    private static final long MODIFICATION_TIME_ERROR_MS = 2000;
+
     private final String name;
     private final Path directory;
-    private JsonObject address;
+    // the shutdown hook reads it too
+    private volatile JsonObject address;
     // the id of the java.execute that runs, or null
     private volatile String runningCode;
 
@@ -182,9 +189,13 @@ final class Game {
             // a killed game leaves its file, and its pid may belong to another program by now
             boolean isRunning = ProcessHandle.of(json.get("pid").getAsLong())
                     .flatMap(process -> process.info().startInstant())
-                    .map(startedAt -> startedAt.toEpochMilli() <= writtenAt)
+                    .map(startedAt -> startedAt.toEpochMilli() <= writtenAt + MODIFICATION_TIME_ERROR_MS)
                     .orElse(false);
             if (isRunning) {
+                String url = json.get("url").getAsString();
+                if (!LOOPBACK_HOSTS.contains(URI.create(url).getHost())) {
+                    throw new ScenarioException("The " + name + " isn't on this computer: " + file + " has " + url);
+                }
                 return json;
             }
             throw new ScenarioException("The " + name + " was killed or has crashed: see " + log());

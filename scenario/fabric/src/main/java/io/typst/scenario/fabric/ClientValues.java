@@ -21,6 +21,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import io.typst.scenario.bridge.RpcException;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -49,13 +50,38 @@ final class ClientValues {
     private static final int MAX_LENGTH = 10_000;
 
     private final Set<Object> parents = Collections.newSetFromMap(new IdentityHashMap<>());
+    // whether too much is an error instead of being left out
+    private final boolean isWhole;
     private int elements;
 
-    private ClientValues() {
+    private ClientValues(boolean isWhole) {
+        this.isWhole = isWhole;
     }
 
+    /**
+     * Shortens what is long, for values that nobody has asked for one by one, e.g. of a packet.
+     */
     static JsonElement of(Object value) {
-        return new ClientValues().convert(value);
+        return new ClientValues(false).convert(value);
+    }
+
+    /**
+     * What the code of a scenario returns: a check of a shortened value could pass although what is left out is wrong.
+     *
+     * @throws RpcException if it's too long
+     */
+    static JsonElement ofReturned(Object value) throws RpcException {
+        try {
+            return new ClientValues(true).convert(value);
+        } catch (TooLongException e) {
+            throw new RpcException(e.getMessage());
+        }
+    }
+
+    private static final class TooLongException extends RuntimeException {
+        private TooLongException(String message) {
+            super(message);
+        }
     }
 
     private JsonElement convert(Object value) {
@@ -110,7 +136,7 @@ final class ClientValues {
             return new JsonPrimitive("(too deep)");
         }
         for (Map.Entry<?, ?> entry : map.entrySet()) {
-            if (elements++ >= MAX_ELEMENTS) {
+            if (isFull()) {
                 object.addProperty("...", "more");
                 break;
             }
@@ -130,7 +156,7 @@ final class ClientValues {
             return new JsonPrimitive("(too deep)");
         }
         for (Object value : values) {
-            if (elements++ >= MAX_ELEMENTS) {
+            if (isFull()) {
                 array.add("... more");
                 break;
             }
@@ -144,8 +170,28 @@ final class ClientValues {
         return parents.size() < MAX_DEPTH && parents.add(container);
     }
 
-    private static String shorten(String text) {
-        return text.length() <= MAX_LENGTH ? text
-                : text.substring(0, MAX_LENGTH) + "... (" + text.length() + " characters)";
+    /**
+     * Counts one more element.
+     */
+    private boolean isFull() {
+        if (elements++ < MAX_ELEMENTS) {
+            return false;
+        }
+        if (isWhole) {
+            throw new TooLongException("The returned value has more than " + MAX_ELEMENTS + " elements. "
+                    + "Return only what you need, e.g. its size or a part of it");
+        }
+        return true;
+    }
+
+    private String shorten(String text) {
+        if (text.length() <= MAX_LENGTH) {
+            return text;
+        }
+        if (isWhole) {
+            throw new TooLongException("The returned text has " + text.length() + " characters, more than " + MAX_LENGTH + ". "
+                    + "Return only what you need, e.g. whether it contains something");
+        }
+        return text.substring(0, MAX_LENGTH) + "... (" + text.length() + " characters)";
     }
 }

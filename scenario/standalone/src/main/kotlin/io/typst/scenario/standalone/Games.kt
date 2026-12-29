@@ -109,7 +109,8 @@ internal class Games(folder: File, private val cache: File, private val log: Ins
     private fun startServer(config: Config, plugins: List<TestedPlugin>): ServerAddress {
         val helper = readBundled("scenario-paper.jar")
         val setup = digest(
-            listOf(config.version, digest(helper)) + plugins.map { "${it.name} ${it.mainClass} ${digest(it.jar.readBytes())}" }
+            listOf(config.version, digest(helper)) + plugins.map { "${it.name} ${it.mainClass} ${digest(it.jar.readBytes())}" } +
+                    describeJars(server.dir.resolve("plugins"))
         )
         val running = server.find()
         if (running == null || !server.isStartedWith(setup)) {
@@ -117,7 +118,7 @@ internal class Games(folder: File, private val cache: File, private val log: Ins
             // not the latest build each time: a server of another folder may run with this one
             if (!jar.isFile) PaperInstaller(config.version, log).install(jar.toPath())
             if (running != null) {
-                log.progress("Restarting the server, since the plugin or ${Config.FILE_NAME} has changed")
+                log.progress("Restarting the server, since a plugin or ${Config.FILE_NAME} has changed")
                 stopServer()
             } else {
                 log.progress("Starting the server, which takes longer for the first time")
@@ -234,6 +235,13 @@ internal class Games(folder: File, private val cache: File, private val log: Ins
                 Thread.sleep(100)
             }
         }
+
+        /**
+         * What tells whether the user has changed the plugins in [dir], which is quicker than reading them.
+         */
+        internal fun describeJars(dir: File): List<String> =
+            dir.listFiles { file -> file.isFile && file.extension == "jar" }.orEmpty()
+                .map { "${it.name} ${it.length()} ${it.lastModified()}" }.sorted()
 
         private fun readBundled(name: String): ByteArray =
             Games::class.java.getResourceAsStream("/scenario/$name")?.use { it.readBytes() }

@@ -149,6 +149,35 @@ class MainTest {
     }
 
     @Test
+    void whatTheLastScenarioHasLeftIsIgnored() throws Exception {
+        Result result = run("-", """
+                var alice = client("alice");
+                alice.hover("Accept");
+                alice.chat("/shop");
+                alice.clearMessages();
+                alice.hover("Accept");
+                check(server().command("list").contains("ran"));
+                """);
+        assertEquals(0, result.exitCode, result.output);
+        List<Long> since = alice.actions.stream().filter(action -> action.startsWith("mouse.hover"))
+                .map(action -> Long.parseLong(action.replaceFirst(".*\"since\":(\\d+).*", "$1"))).toList();
+        assertEquals(2, since.size());
+        assertTrue(since.get(0) < since.get(1), "messages before clearMessages() aren't clicked: " + since);
+        // a killed scenario may have left them on
+        assertEquals("packets.unwatch", alice.calls.getFirst());
+        assertTrue(server.calls.indexOf("events.unwatch") < server.calls.indexOf("command.run"), server.calls.toString());
+    }
+
+    @Test
+    void aGameElsewhereIsNotCalled() throws Exception {
+        Path file = server.directory.resolve("scenario.json");
+        Files.writeString(file, Files.readString(file).replace("127.0.0.1", "192.0.2.1"));
+        Result result = run("-", "server().command(\"list\");");
+        assertEquals(2, result.exitCode, result.output);
+        assertTrue(result.output.contains("The server isn't on this computer"), result.output);
+    }
+
+    @Test
     void whatThePlayerSees() throws Exception {
         Result result = run("-", """
                 var alice = client("alice");
@@ -321,6 +350,13 @@ class MainTest {
         Result result = run("-", "check(true);\nserver().command(\"nope\");");
         assertEquals(2, result.exitCode, result.output);
         assertTrue(result.output.startsWith("UNSURE  line 2  The command didn't run: nope\nran nope\n"), result.output);
+    }
+
+    @Test
+    void manyTitles() throws Exception {
+        Result result = run("-", "server().java(\"titles\"); client(\"alice\").java(\"titles\"); check(!client(\"alice\").messages().contains(\"title 1\"));");
+        assertEquals(2, result.exitCode, result.output);
+        assertTrue(result.output.contains("alice got more than 2000 messages, so the first ones are lost"), result.output);
     }
 
     @Test

@@ -135,7 +135,8 @@ public final class Client {
     public List<String> messages() {
         syncBeforeReading();
         JsonObject page = readMessages(since);
-        if (page.has("dropped")) {
+        // the titles and the action bars are counted apart from the chat
+        if (page.has("dropped") || page.has("droppedLanes")) {
             throw new ScenarioException(name + " got more than " + MAX_MESSAGES + " messages, so the first ones are lost. "
                     + "Call clearMessages() before");
         }
@@ -183,7 +184,7 @@ public final class Client {
     public void hover(String text) {
         JsonObject params = new JsonObject();
         params.addProperty("text", text);
-        params.addProperty("since", start);
+        params.addProperty("since", since);
         hover(params);
     }
 
@@ -318,11 +319,14 @@ public final class Client {
      * Leaves nothing of the scenario behind.
      */
     void finish() {
-        if (isHolding) {
-            game.call("keys", keysOf(new String[0], "release"));
-        }
-        if (isWatching) {
-            game.call("packets.unwatch", new JsonObject());
+        try {
+            if (isHolding) {
+                game.call("keys", keysOf(new String[0], "release"));
+            }
+        } finally {
+            if (isWatching) {
+                game.call("packets.unwatch", new JsonObject());
+            }
         }
     }
 

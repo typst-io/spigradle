@@ -207,6 +207,13 @@ final class FakeGame implements AutoCloseable {
                     say("spam " + i);
                 }
             }
+            case "titles" -> {
+                for (int i = 0; i < 2500; i++) {
+                    JsonObject title = new JsonObject();
+                    title.addProperty("text", "title " + i);
+                    chat.add(title, "title");
+                }
+            }
             case "hang" -> cancelled.await();
             default -> {
                 // it's returned

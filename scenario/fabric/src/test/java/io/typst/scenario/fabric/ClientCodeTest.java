@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -99,5 +100,19 @@ class ClientCodeTest {
         assertEquals(JsonParser.parseString("""
                 [1, 2.5, true, null, "text", "RED", "hi", 3, null, {"a": [1, 2]}, "NaN", ["(too deep)"]]
                 """), ClientValues.of(value));
+    }
+
+    @Test
+    void nothingOfAReturnedValueIsLeftOut() throws Exception {
+        String text = "a".repeat(10_001);
+        assertTrue(ClientValues.of(text).getAsString().endsWith("a... (10001 characters)"));
+        assertEquals(10_000, ClientValues.ofReturned(text.substring(1)).getAsString().length());
+        String error = assertThrows(RpcException.class, () -> ClientValues.ofReturned(text)).getMessage();
+        assertTrue(error.startsWith("The returned text has 10001 characters, more than 10000."), error);
+
+        List<Integer> many = Collections.nCopies(1001, 1);
+        assertEquals(1001, ClientValues.of(many).getAsJsonArray().size());
+        assertEquals(1000, ClientValues.ofReturned(many.subList(0, 1000)).getAsJsonArray().size());
+        assertThrows(RpcException.class, () -> ClientValues.ofReturned(many));
     }
 }

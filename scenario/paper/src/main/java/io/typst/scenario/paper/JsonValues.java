@@ -21,6 +21,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import io.typst.scenario.bridge.RpcException;
 import org.bukkit.Keyed;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -37,7 +38,7 @@ import java.math.BigDecimal;
 import java.util.*;
 
 /**
- * Converts the values of the game to short JSON.
+ * Converts the values of the game to JSON.
  */
 final class JsonValues {
     private static final int MAX_DEPTH = 6;
@@ -46,13 +47,38 @@ final class JsonValues {
     private static final int MAX_TO_STRING = 300;
 
     private final Set<Object> parents = Collections.newSetFromMap(new IdentityHashMap<>());
+    // whether too much is an error instead of being left out
+    private final boolean isWhole;
     private int elements;
 
-    private JsonValues() {
+    private JsonValues(boolean isWhole) {
+        this.isWhole = isWhole;
     }
 
+    /**
+     * Shortens what is long, for values that nobody has asked for one by one, e.g. of an event.
+     */
     static JsonElement of(Object value) {
-        return new JsonValues().convert(value);
+        return new JsonValues(false).convert(value);
+    }
+
+    /**
+     * What a snippet returns: a check of a shortened value could pass although what is left out is wrong.
+     *
+     * @throws RpcException if it's too long
+     */
+    static JsonElement ofReturned(Object value) throws RpcException {
+        try {
+            return new JsonValues(true).convert(value);
+        } catch (TooLongException e) {
+            throw new RpcException(e.getMessage());
+        }
+    }
+
+    private static final class TooLongException extends RuntimeException {
+        private TooLongException(String message) {
+            super(message);
+        }
     }
 
     private JsonElement convert(Object value) {
@@ -103,7 +129,7 @@ final class JsonValues {
         text = value.toString();
         // without the address, if it has no text of its own
         return new JsonPrimitive(text.equals(value.getClass().getName() + "@" + Integer.toHexString(value.hashCode()))
-                ? value.getClass().getSimpleName() : shorten(text, MAX_TO_STRING));
+                ? value.getClass().getSimpleName() : shorten(text, isWhole ? MAX_STRING : MAX_TO_STRING));
     }
 
     private JsonElement convertContainer(Object value) {
@@ -118,7 +144,7 @@ final class JsonValues {
                 JsonObject object = new JsonObject();
                 int left = map.size();
                 for (Map.Entry<?, ?> entry : map.entrySet()) {
-                    if (elements++ >= MAX_ELEMENTS) {
+                    if (isFull()) {
                         object.addProperty("...", left + " more");
                         break;
                     }
@@ -132,7 +158,7 @@ final class JsonValues {
             Collection<?> collection = value instanceof Collection<?> values ? values : arrayAsList(value);
             int left = collection.size();
             for (Object element : collection) {
-                if (elements++ >= MAX_ELEMENTS) {
+                if (isFull()) {
                     array.add("... " + left + " more");
                     break;
                 }
@@ -201,8 +227,29 @@ final class JsonValues {
         return object;
     }
 
-    private static String shorten(String text, int max) {
-        return text.length() <= max ? text : text.substring(0, max) + "... (" + text.length() + " characters)";
+    /**
+     * Counts one more element.
+     */
+    private boolean isFull() {
+        if (elements++ < MAX_ELEMENTS) {
+            return false;
+        }
+        if (isWhole) {
+            throw new TooLongException("The returned value has more than " + MAX_ELEMENTS + " elements. "
+                    + "Return only what you need, e.g. its size or a part of it");
+        }
+        return true;
+    }
+
+    private String shorten(String text, int max) {
+        if (text.length() <= max) {
+            return text;
+        }
+        if (isWhole) {
+            throw new TooLongException("The returned text has " + text.length() + " characters, more than " + max + ". "
+                    + "Return only what you need, e.g. whether it contains something");
+        }
+        return text.substring(0, max) + "... (" + text.length() + " characters)";
     }
 
     /**

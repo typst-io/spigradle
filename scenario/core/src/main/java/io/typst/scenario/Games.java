@@ -72,6 +72,7 @@ final class Games {
         boolean hasPlugin = server.isRunning();
         if (hasPlugin) {
             lock(server);
+            stopWatching(server, "events.unwatch");
         }
         for (Path directory : clientDirectories) {
             Game game = new Game("client", directory);
@@ -161,12 +162,24 @@ final class Games {
      * Closes what the last scenario has left open, and lets go of the keys.
      */
     private static Client prepare(Game game, boolean hasPlugin) {
+        stopWatching(game, "packets.unwatch");
         JsonObject status = game.call("status", new JsonObject());
         if (status.get("inWorld").getAsBoolean()) {
             game.call("reset", new JsonObject());
             status = game.call("status", new JsonObject());
         }
         return new Client(game, status.get("username").getAsString(), status.get("chatCursor").getAsLong(), hasPlugin);
+    }
+
+    /**
+     * A scenario that was killed has left it on, and the game would go on recording.
+     */
+    private static void stopWatching(Game game, String method) {
+        try {
+            game.call(method, new JsonObject());
+        } catch (ScenarioException ignored) {
+            // what the scenario needs of the game tells it
+        }
     }
 
     synchronized Client client(String name) {

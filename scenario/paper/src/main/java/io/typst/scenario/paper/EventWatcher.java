@@ -54,7 +54,7 @@ final class EventWatcher {
     private final Plugin plugin;
     private final ServerClasses classes;
     private final Journal journal = new Journal(CAPACITY);
-    private final Map<Class<?>, Watch> watches = new LinkedHashMap<>();
+    private final Map<Class<?>, Watch> watches = Collections.synchronizedMap(new LinkedHashMap<>());
 
     EventWatcher(Plugin plugin, ServerClasses classes) {
         this.plugin = plugin;
@@ -81,6 +81,13 @@ final class EventWatcher {
         result.addProperty("type", type.getName());
         result.addProperty("cursor", cursor);
         return result;
+    }
+
+    /**
+     * It can be called on any thread.
+     */
+    boolean isWatching() {
+        return !watches.isEmpty();
     }
 
     /**

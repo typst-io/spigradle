@@ -126,7 +126,7 @@ public final class ScenarioMod {
         return GameThread.call(() -> {
             Minecraft client = Minecraft.getInstance();
             Screen screen = Compat.screen();
-            if (!client.isGameLoadFinished()) {
+            if (!client.isGameLoadFinished() || client.level == null && screen == null) {
                 // the title screen would replace the connect screen
                 throw new RpcException("The client is still loading");
             }

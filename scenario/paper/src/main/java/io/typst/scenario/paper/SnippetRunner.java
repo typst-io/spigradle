@@ -161,7 +161,7 @@ final class SnippetRunner {
             try {
                 int ticks = steps.run();
                 if (ticks == 0) {
-                    result.complete(JsonValues.of(steps.value()));
+                    result.complete(JsonValues.ofReturned(steps.value()));
                 } else {
                     scheduler.runLater(this, ticks);
                 }

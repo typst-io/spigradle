@@ -36,7 +36,7 @@ Nothing has to be set up. `scenario.properties` in the folder that you run the c
 
 - The games go on running, so the next scenario starts at once. `java -jar scenario.jar stop` stops them.
 - The server is restarted by itself if you have built the plugin again.
-- Put what the plugin depends on into `.scenario/server/plugins/`.
+- Put what the plugin depends on into `.scenario/server/plugins/`. The server is restarted by itself then too.
 - The player is named `Player` and has no account, so the server is only open to this computer.
 - A jar without `plugin.yml` is loaded with the main class that is found in it, but without commands, permissions and
   dependencies.

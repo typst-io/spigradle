@@ -24,6 +24,7 @@ import io.typst.scenario.bridge.RpcException;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.player.LocalPlayer;
@@ -255,6 +256,8 @@ public final class Keys {
             release(List.of());
             Screens.close(true);
             Mouse.reset();
+            // a click on a message must not find the one of the last scenario
+            ((ChatComponent) Compat.hud("chat")).clearMessages(false);
             return null;
         });
         GameThread.awaitTicks(1);

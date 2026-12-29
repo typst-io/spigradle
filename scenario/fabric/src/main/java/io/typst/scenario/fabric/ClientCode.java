@@ -117,9 +117,11 @@ final class ClientCode {
         JsonElement value = GameThread.call(() -> {
             Controls before = Controls.of(ScenarioMod.player());
             try {
-                JsonElement returned = ClientValues.of(code.call());
+                JsonElement returned = ClientValues.ofReturned(code.call());
                 isSteering[0] = Minecraft.getInstance().player != null && !before.equals(Controls.of(ScenarioMod.player()));
                 return returned;
+            } catch (RpcException e) {
+                throw e;
             } catch (Throwable e) {
                 throw new RpcException(describe(e));
             }

@@ -90,6 +90,10 @@ internal class Command(private val folder: File, cache: File, private val eula: 
     } catch (e: IllegalStateException) {
         // what core throws, e.g. if a download is broken
         fail("Couldn't set up the games: ${e.message}")
+    } catch (e: RuntimeException) {
+        // e.g. an answer that isn't JSON. Java would end with 1, like a scenario that has failed
+        e.printStackTrace()
+        fail("Couldn't set up the games: $e")
     }
 
     private fun fail(message: String): Int {

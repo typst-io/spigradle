@@ -94,6 +94,10 @@ public final class ScenarioPlugin extends JavaPlugin {
                         return onMainThread(TIMEOUT_MS, () -> events.watch(type));
                     },
                     "events.unwatch", params -> {
+                        if (!events.isWatching()) {
+                            // every scenario starts with it, so it doesn't wait for the main thread
+                            return Map.of();
+                        }
                         Class<? extends Event> type = params.has("type") ? events.find(params.getString("type")) : null;
                         return onMainThread(TIMEOUT_MS, () -> {
                             events.unwatch(type);

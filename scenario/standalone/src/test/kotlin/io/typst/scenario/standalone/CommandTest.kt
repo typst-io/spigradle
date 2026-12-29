@@ -43,7 +43,11 @@ class CommandTest {
     private fun run(vararg args: String, input: String? = ""): Pair<Int, String> {
         val out = ByteArrayOutputStream()
         val stream = input?.byteInputStream() ?: PipedInputStream(PipedOutputStream())
-        val eula = Eula(answer, stream, isTerminal = false, Duration.ofMillis(200))
+        val eula = Eula(
+            answer, stream, isTerminal = false,
+            // an answer comes at once, but not on a busy computer
+            if (input == null) Duration.ofMillis(200) else Duration.ofSeconds(10),
+        )
         val exitCode = Command(dir, dir.resolve("cache"), eula, PrintStream(out, true)).run(args.toList())
         return exitCode to out.toString()
     }
