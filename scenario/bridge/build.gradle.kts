@@ -1,0 +1,18 @@
+plugins {
+    `java-library`
+}
+
+description = "The HTTP server that the SDK talks to a game with; bundled in scenario-paper and scenario-fabric."
+
+dependencies {
+    // the games have it
+    compileOnly("com.google.code.gson:gson:2.11.0")
+    testImplementation("com.google.code.gson:gson:2.11.0")
+    testImplementation(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
