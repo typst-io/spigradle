@@ -16,6 +16,7 @@
 
 package io.typst.spigradle.debug
 
+import org.gradle.api.JavaVersion
 import org.gradle.api.Project
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
@@ -24,7 +25,6 @@ import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
-import org.gradle.jvm.toolchain.internal.DefaultJavaLanguageVersion
 import javax.inject.Inject
 
 /**
@@ -116,7 +116,8 @@ abstract class DebugExtension @Inject constructor(project: Project) {
     /**
      * Whether to download plugins listed in `softDepend` in addition to `depend`.
      *
-     * - When `true`: Downloads both `depend` and `softDepend` plugins* - When `false`: Only downloads `depend` plugins
+     * - When `true`: Downloads both `depend` and `softDepend` plugins
+     * - When `false`: Only downloads `depend` plugins
      *
      * **Default:** `false`
      *
@@ -262,7 +263,7 @@ abstract class DebugExtension @Inject constructor(project: Project) {
                 val javaToolchains = project.extensions.getByType(JavaToolchainService::class.java)
                 val launcherProvider = javaToolchains.launcherFor(toolchainSpec)
                 launcherProvider.get().metadata.languageVersion
-            } else DefaultJavaLanguageVersion.fromFullVersion(System.getProperty("java.version"))
+            } else JavaLanguageVersion.of(JavaVersion.current().majorVersion)
         })
         javaHome.convention(javaVersion.flatMap { javaVersion ->
             val toolchains = project.extensions.getByType(JavaToolchainService::class.java)

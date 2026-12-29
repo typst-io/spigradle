@@ -62,6 +62,19 @@ class JavaVersionCheckTest {
     }
 
     @Test
+    fun `newer Java home is enough`() {
+        val javaHome = dir.resolve("jdk").apply { mkdirs() }
+        javaHome.resolve("release").writeText("JAVA_VERSION=\"25.0.1\"\n")
+        dir.resolve("build.gradle").appendText("\ndebugSpigot.javaHome = file('jdk')\n")
+
+        val result = runner("26.1.2", 21).build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":preparePluginDependencies")?.outcome)
+
+        javaHome.resolve("release").writeText("JAVA_VERSION=\"21.0.1\"\n")
+        assertContains(runner("26.1.2", 21).buildAndFail().output, "Paper 26.1.2 requires at least Java 25")
+    }
+
+    @Test
     fun `suggests the required Java version`() {
         val result = runner("26.4-rc-2", 21).buildAndFail()
 

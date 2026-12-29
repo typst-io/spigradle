@@ -16,6 +16,7 @@
 
 package io.typst.spigradle.paper
 
+import io.typst.spigradle.client.ClientTask
 import io.typst.spigradle.debug.DebugExtension
 import io.typst.spigradle.debug.DebugTask
 import io.typst.spigradle.spigot.PaperDownloadTask
@@ -54,7 +55,11 @@ internal object PaperDebugTask {
                 outputDir.set(ctx.getDebugArtifactDir(project))
                 // don't capture the extension in doFirst, only what it needs
                 val minecraftVersion = paperDebugExt.version
-                val javaVersion = paperDebugExt.javaVersion.map { it.asInt() }
+                val javaVersion = paperDebugExt.javaVersion.zip(minecraftVersion) { version, minecraft ->
+                    // the server runs with javaHome, which may be newer if the user has set only that
+                    version.asInt().takeIf { it >= getMinecraftMinimumJavaVersion(minecraft) }
+                        ?: ClientTask.findJavaVersion(paperDebugExt) ?: version.asInt()
+                }
                 val extensionName = ctx.extensionName
                 // the check in doFirst has to run again when either of them changes
                 inputs.property("minecraftVersion", minecraftVersion)

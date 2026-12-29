@@ -41,7 +41,7 @@ internal object ClientTask {
         (debug as ExtensionAware).extensions.create("client", ClientExtension::class.java).apply {
             version.convention(debug.version)
             javaHome.convention(debug.javaVersion.flatMap { javaVersion ->
-                if (javaVersion.asInt() >= MINIMUM_JAVA_VERSION || hasSupportedJavaHome(debug)) debug.javaHome else {
+                if (javaVersion.asInt() >= MINIMUM_JAVA_VERSION || (findJavaVersion(debug) ?: 0) >= MINIMUM_JAVA_VERSION) debug.javaHome else {
                     project.extensions.getByType(JavaToolchainService::class.java).launcherFor {
                         languageVersion.set(JavaLanguageVersion.of(MINIMUM_JAVA_VERSION))
                     }.map { it.metadata.installationPath }
@@ -50,16 +50,16 @@ internal object ClientTask {
         }
 
     /**
-     * Whether the client can run with `debugSpigot.javaHome`, which the user may have set without `javaVersion`.
+     * The major version of the Java in `javaHome` of [debug], which the user may have set without `javaVersion`, or null if
+     * it's unknown.
      */
-    private fun hasSupportedJavaHome(debug: DebugExtension): Boolean {
+    internal fun findJavaVersion(debug: DebugExtension): Int? {
         val javaHome = try {
             debug.javaHome.orNull?.asFile
         } catch (_: Exception) {
-            null // no toolchain of javaVersion, which the client doesn't need
+            null // no toolchain of javaVersion
         }
-        val version = javaHome?.let { findJavaVersion(it) }
-        return version != null && version >= MINIMUM_JAVA_VERSION
+        return javaHome?.let { findJavaVersion(it) }
     }
 
     /**

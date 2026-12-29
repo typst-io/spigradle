@@ -21,6 +21,7 @@ import io.typst.spigradle.core.RemoteFile
 import io.typst.spigradle.core.YamlValue
 import io.typst.spigradle.core.encodePathSegment
 import io.typst.spigradle.core.fetchHttpGetAsString
+import io.typst.spigradle.core.retryHttp
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -38,7 +39,10 @@ class PaperInstaller(private val version: String, private val log: InstallLog) {
     fun install(target: Path): Boolean {
         val build = try {
             val buildJsonURI = URI("https://fill.papermc.io/v3/projects/paper/versions/${encodePathSegment(version)}/builds")
-            findLatestBuild(fetchHttpGetAsString(buildJsonURI).body(), version, target)
+            // the cached jar is good enough if the network is slow
+            val attempts = if (Files.isRegularFile(target)) 1 else 3
+            val buildsJson = retryHttp(buildJsonURI, attempts) { fetchHttpGetAsString(buildJsonURI).body() }
+            findLatestBuild(buildsJson, version, target)
         } catch (e: Exception) {
             if (!Files.isRegularFile(target)) throw e
             log.warn("Couldn't check the latest build of Paper $version, using the cached jar: ${e.message}")

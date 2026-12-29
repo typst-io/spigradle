@@ -266,23 +266,31 @@ internal object DebugTask {
         project.pluginManager.withPlugin("java") {
             project.tasks.register("copyArtifactJar", Copy::class.java) {
                 group = ctx.taskGroupName
-
-                from(ctx.jarFile)
-                dependsOn(project.tasks.named("assemble"))
-                val debugDir = ctx.getPlatformDebugDir(project)
-                outputs.file(debugDir.file("eula.txt"))
-                into(ctx.getDebugArtifactDir(project))
+                description = "Copies the jar of the project into the plugins folder of the debug server"
+                // Gradle can't read what the plugins of a running server have locked, e.g. a database
+                doNotTrackState("The server and its plugins also write into the output directory")
 
                 // don't capture ctx, it holds task references that can't be stored in the configuration cache
+                val jarFile = ctx.jarFile
+                val pluginsDir = ctx.getDebugArtifactDir(project)
+                from(jarFile)
+                dependsOn(project.tasks.named("assemble"))
+                into(pluginsDir)
+
+                val eulaTxt = ctx.getPlatformDebugDir(project).file("eula.txt").asFile
                 val eula = ctx.eula
                 doFirst {
-                    if (eula?.get() == false) {
-                        throw GradleException("Please set 'eula.set(true)' in the debug extension!")
-                    }
-                    val debugDirFile = debugDir.asFile
-                    if (eula?.get() == true) {
-                        val eulaTxt = debugDirFile.resolve("eula.txt")
+                    if (eula != null && !isEulaAccepted(eulaTxt)) {
+                        if (!eula.get()) {
+                            throw GradleException("Please set 'eula.set(true)' in the debug extension!")
+                        }
+                        eulaTxt.parentFile.mkdirs()
                         eulaTxt.writeText("eula=true")
+                    }
+                }
+                doLast {
+                    deleteOtherJars(pluginsDir.resolve(jarFile.get().asFile.name)) { jar, e ->
+                        logger.warn("Couldn't delete $jar, which is the same plugin. Is the server running? $e")
                     }
                 }
             }
@@ -368,7 +376,9 @@ internal object DebugTask {
         }
         return project.tasks.register(ctx.getRunDebugTaskName(project)) {
             group = ctx.taskGroupName
+            description = "Starts the debug server with the plugin in a new terminal"
             val projectName = project.name
+            val runConfigurationName = "Run${project.name.asCamelCase(true)}"
             val debugDirPath = ctx.getPlatformDebugDir(project).asFile.absolutePath
             dependsOn(prepareTask)
 
@@ -396,7 +406,7 @@ internal object DebugTask {
                         theCmds = backgroundCommand(debugDirPath, scriptPath)
                         logger.log(
                             LogLevel.LIFECYCLE,
-                            "No terminal emulator found. Server started in background. You could also use the IDEA run configuration `Run\$ProjectName`."
+                            "No terminal emulator found. Server started in background. You could also use the IDEA run configuration `$runConfigurationName`."
                         )
                     }
                 }

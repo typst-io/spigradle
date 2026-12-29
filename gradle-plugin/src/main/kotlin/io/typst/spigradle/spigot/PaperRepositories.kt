@@ -41,7 +41,7 @@ enum class PaperRepositories(val address: String, val alias: String) {
     FROSTCAST("https://ci.frostcast.net/plugin/repository/everything", "frostcast"),
 
     // placeholder-api
-    PLACEHOLDER_API("https://repo.extendedclip.com/content/repositories/placeholderapi", "placeholderApi"),
+    PLACEHOLDER_API("https://repo.helpch.at/releases/", "placeholderApi"),
 
     // aikar ACF
     AIKAR("https://repo.aikar.co/content/groups/aikar/", "aikar"),

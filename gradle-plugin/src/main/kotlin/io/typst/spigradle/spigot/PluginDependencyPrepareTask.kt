@@ -17,10 +17,8 @@
 package io.typst.spigradle.spigot
 
 import io.typst.spigradle.DependencyResolutionResult
-import io.typst.spigradle.core.RemoteFile
 import io.typst.spigradle.core.YamlValue
 import io.typst.spigradle.core.encodePathSegment
-import io.typst.spigradle.core.fetchHttpGetAsByteArray
 import io.typst.spigradle.core.fetchHttpGetAsString
 import io.typst.spigradle.core.fetchHttpGetToFile
 import org.gradle.api.DefaultTask
@@ -37,8 +35,7 @@ import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
-import org.gradle.work.DisableCachingByDefault
-import java.io.ByteArrayInputStream
+import org.gradle.api.tasks.UntrackedTask
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -81,7 +78,8 @@ import java.util.jar.JarInputStream
  * - The task validates that downloaded plugins have the correct name in their plugin.yml
  * - Uses the `compileClasspath` configuration to search for plugin JARs
  */
-@DisableCachingByDefault(because = "It depends on remote search results and the jars already in the output directory")
+// it checks the jars by itself, and Gradle can't read what the plugins of a running server have locked, e.g. a database
+@UntrackedTask(because = "The server and its plugins also write into the output directory")
 abstract class PluginDependencyPrepareTask : DefaultTask() {
     init {
         group = "spigradle debug"
@@ -165,9 +163,9 @@ abstract class PluginDependencyPrepareTask : DefaultTask() {
         val allPluginDependSet = allPluginDepends.toSet()
         logger.log(LogLevel.LIFECYCLE, "Preparing dependencies: ${allPluginDependSet.joinToString(", ", "[", "]")}")
 
-        // skip if all exist
+        // skip if all of them were there before
         if (allPluginDependSet.all {
-                findOutputFile(it)?.isFile == true
+                allPluginDependencies[it]?.dependencyResolutionResult is DependencyResolutionResult.Exist
             }) {
             logger.log(LogLevel.LIFECYCLE, "SKIPPED: All files exists, skipping write $thePluginNames")
             return

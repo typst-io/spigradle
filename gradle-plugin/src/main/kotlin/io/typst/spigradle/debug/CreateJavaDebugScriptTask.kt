@@ -18,10 +18,13 @@ package io.typst.spigradle.debug
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
 import java.nio.file.Files
@@ -99,10 +102,25 @@ abstract class CreateJavaDebugScriptTask : DefaultTask() {
     /**
      * The output directory where the starter scripts will be created.
      *
-     * Typically points to the debug folder (e.g., `.gradle/spigradle-debug/spigot/`).
+     * Typically points to the debug folder (e.g., `.gradle/spigradle-debug/paper/`).
      */
-    @get:OutputDirectory
+    // not an output: Gradle would read the whole server, and fail at the files that the running one has locked
+    @get:Internal
     abstract val dir: DirectoryProperty
+
+    /**
+     * `starter.bat` in [dir], for Windows.
+     */
+    @get:OutputFile
+    val batchScript: Provider<RegularFile>
+        get() = dir.file("starter.bat")
+
+    /**
+     * `starter` in [dir], for Unix-like systems.
+     */
+    @get:OutputFile
+    val shellScript: Provider<RegularFile>
+        get() = dir.file("starter")
 
     /**
      * The path to the Java executable to use for running the server.
@@ -141,10 +159,9 @@ abstract class CreateJavaDebugScriptTask : DefaultTask() {
 
     @TaskAction
     fun create() {
-        val dir = dir.get().asFile
         val command = listOf(javaPath.get()) + jvmArgs.get() + listOf("-jar", jarFile.get()) + programArgs.get()
 
-        val batFile = dir.resolve("starter.bat")
+        val batFile = batchScript.get().asFile
         if (command.any { LINE_BREAK in it }) {
             logger.warn("A batch file can't have a line break in an argument, so ${batFile.name} has a space instead")
         }
@@ -158,7 +175,7 @@ abstract class CreateJavaDebugScriptTask : DefaultTask() {
                 "pause",
             ).joinToString("\r\n", postfix = "\r\n")
         )
-        val shFile = dir.resolve("starter")
+        val shFile = shellScript.get().asFile
         shFile.writeText(
             listOf(
                 "#!/usr/bin/env bash",
