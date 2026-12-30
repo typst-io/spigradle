@@ -31,36 +31,29 @@ gradlePlugin {
     website = "https://github.com/typst-io/spigradle"
     vcsUrl = spigradleVcsUrl
     fun formatDesc(name: String) = "An intelligent Gradle plugin for developing $name plugin."
-//
+
     plugins {
-        create("spigotBase") {
-            id = "io.typst.spigradle.spigot-base"
-            displayName = "Spigradle Spigot base plugin."
-            description = "The Spigot base plugin."
-            tags = listOf("minecraft", "paper", "spigot", "bukkit")
-            implementationClass = "io.typst.spigradle.spigot.SpigotBasePlugin"
+        create("base") {
+            id = "io.typst.spigradle.base"
+            displayName = "Spigradle base plugin"
+            description = "Shares the descriptions of plugins between platforms and modules."
+            tags = listOf("minecraft", "paper", "bungeecord", "nukkit")
+            implementationClass = "io.typst.spigradle.SpigradleBasePlugin"
         }
-        create("spigot") {
-            id = "io.typst.spigradle.spigot"
-            displayName = "Spigradle Spigot plugin"
-            description = formatDesc("Spigot")
+        create("paperBase") {
+            id = "io.typst.spigradle.paper-base"
+            displayName = "Spigradle Paper base plugin."
+            description = "The Paper base plugin."
             tags = listOf("minecraft", "paper", "spigot", "bukkit")
-            implementationClass = "io.typst.spigradle.spigot.SpigotPlugin"
+            implementationClass = "io.typst.spigradle.paper.PaperBasePlugin"
         }
-//        create("paperBase") {
-//            id = "io.typst.spigradle.paper-base"
-//            displayName = "Spigradle Paper base plugin."
-//            description = "The Paper base plugin."
-//            tags = listOf("minecraft", "paper", "spigot", "bukkit")
-//            implementationClass = "io.typst.spigradle.paper.PaperBasePlugin"
-//        }
-//        create("paper") {
-//            id = "io.typst.spigradle.paper"
-//            displayName = "Spigradle Paper plugin"
-//            description = formatDesc("Paper")
-//            tags = listOf("minecraft", "paper", "spigot", "bukkit")
-//            implementationClass = "io.typst.spigradle.paper.PaperPlugin"
-//        }
+        create("paper") {
+            id = "io.typst.spigradle.paper"
+            displayName = "Spigradle Paper plugin"
+            description = formatDesc("Paper")
+            tags = listOf("minecraft", "paper", "spigot", "bukkit")
+            implementationClass = "io.typst.spigradle.paper.PaperPlugin"
+        }
         create("bungeeBase") {
             id = "io.typst.spigradle.bungee-base"
             displayName = "Spigradle BungeeCord base plugin"

@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "io.typst.scenario.fabric.mixin.window",
+  "plugin": "io.typst.scenario.fabric.HiddenWindow",
+  "compatibilityLevel": "JAVA_25",
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

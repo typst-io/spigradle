@@ -9,10 +9,15 @@ dokka = "2.1.0"
 asm = "9.11.1"
 ideaExt = "1.4.1"
 junit = "6.0.1"
+# NOTE: for intellij-plugin, the test framework of the IDE needs it
+junit4 = "4.13.2"
+# NOTE: keep in step with `GradlePreviewBuild.MOCKITO` of intellij-plugin
+mockito = "5.25.0"
 publishPlugin = "2.0.0"
 snakeyamlEngine = "3.0.1"
 commons-text = "1.15.0"
 commons-lang3 = "3.20.0"
+gson = "2.11.0"
 spigot = "1.21.10-R0.1-SNAPSHOT"
 
 [libraries]
@@ -25,6 +30,8 @@ snakeyamlEngine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "sn
 
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit" }
+junit4 = { module = "junit:junit", version.ref = "junit4" }
+mockito = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 
 dokka-plugin = { module = "org.jetbrains.dokka:dokka-gradle-plugin", version.ref = "dokka" }
 dokka-versioning = { module = "org.jetbrains.dokka:versioning-plugin", version.ref = "dokka" }
@@ -33,5 +40,6 @@ ideaExt-plugin = { module = "org.jetbrains.gradle.plugin.idea-ext:org.jetbrains.
 
 commons-text = { module = "org.apache.commons:commons-text", version.ref = "commons-text" }
 commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "commons-lang3" }
+gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 
 spigot-api = { module = "org.spigotmc:spigot-api", version.ref = "spigot" }

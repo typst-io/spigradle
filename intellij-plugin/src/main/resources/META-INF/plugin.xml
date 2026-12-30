@@ -1,0 +1,73 @@
+<!-- Plugin Configuration File. Read more: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
+<idea-plugin>
+    <id>io.typst.intellij-spigradle</id>
+    <name>Spigradle</name>
+    <vendor url="https://github.com/typst-io">typst-io</vendor>
+
+    <description><![CDATA[
+        Tools for Minecraft plugins built with <a href="https://github.com/typst-io/spigradle">Spigradle</a>.
+        <ul>
+            <li><b>New Project wizard</b>: a <i>Spigradle</i> generator for Paper, BungeeCord and NukkitX plugins.
+                The platform versions, Spigradle and the typst-io libraries are read from their repositories, so the
+                newest release is always offered.</li>
+            <li><b>bukkit-view preview</b>: when a project uses
+                <a href="https://github.com/typst-io/view">typst-io/view</a>, every function returning a
+                <code>ChestView</code> gets a gutter icon that renders the GUI in the <i>Bukkit View</i> tool window,
+                with the real item textures. The buttons can be clicked to try the view's actions. Parameters are
+                filled in with sample values that can be changed in the tool window.</li>
+        </ul>
+        ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.java</depends>
+    <depends>com.intellij.gradle</depends>
+    <depends>org.jetbrains.plugins.gradle</depends>
+    <depends optional="true" config-file="spigradle-kotlin.xml">org.jetbrains.kotlin</depends>
+
+    <resource-bundle>messages.SpigradleBundle</resource-bundle>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
+
+        <newProjectWizard.generator implementation="io.typst.spigradle.intellij.wizard.SpigradleNewProjectWizard"/>
+
+        <applicationConfigurable parentId="tools"
+                                 instance="io.typst.spigradle.intellij.settings.SpigradleConfigurable"
+                                 id="io.typst.spigradle.settings"
+                                 key="settings.display.name"/>
+
+        <toolWindow id="Bukkit View"
+                    factoryClass="io.typst.spigradle.intellij.preview.ViewPreviewToolWindowFactory"
+                    anchor="right"
+                    icon="io.typst.spigradle.intellij.SpigradleIcons.ChestView"
+                    doNotActivateOnStart="true"/>
+
+        <codeInsight.lineMarkerProvider language="JAVA"
+                                        implementationClass="io.typst.spigradle.intellij.preview.ViewPreviewLineMarkerProvider"/>
+
+        <postStartupActivity implementation="io.typst.spigradle.intellij.preview.ViewLibraryStartupActivity"/>
+
+        <notificationGroup id="Spigradle" displayType="BALLOON" key="notification.group"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="org.jetbrains.kotlin">
+        <supportsKotlinPluginMode supportsK1="true" supportsK2="true"/>
+    </extensions>
+
+    <actions>
+        <action id="Spigradle.RerunViewPreview"
+                class="io.typst.spigradle.intellij.preview.RerunViewPreviewAction"
+                icon="AllIcons.Actions.Rerun"/>
+        <action id="Spigradle.StopViewPreview"
+                class="io.typst.spigradle.intellij.preview.StopViewPreviewAction"
+                icon="AllIcons.Actions.Suspend"/>
+        <action id="Spigradle.ReopenViewPreview"
+                class="io.typst.spigradle.intellij.preview.ReopenViewPreviewAction"
+                icon="AllIcons.Actions.Restart"/>
+        <action id="Spigradle.ToggleViewPreview"
+                class="io.typst.spigradle.intellij.preview.ToggleViewPreviewAction"/>
+        <action id="Spigradle.ViewPreviewSettings"
+                class="io.typst.spigradle.intellij.preview.OpenPreviewSettingsAction"
+                icon="AllIcons.General.Settings"/>
+    </actions>
+</idea-plugin>

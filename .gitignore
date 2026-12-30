@@ -109,6 +109,26 @@ gradle-app.setting
 
 # End of https://www.gitignore.io/api/git,java,gradle,intellij+iml
 
+### IntelliJ Platform Gradle Plugin ###
+.intellijPlatform/
+
+### Kotlin ###
+.kotlin/
+
 ### NodeJS ###
 node_modules/
 package-lock.json
+
+### Editor backups ###
+*~
+*.un~
+
+### MkDocs ###
+/site/
+
+### Local notes, which mention private projects ###
+/mcp-checklist.md
+/mcp-flow.html
+/mcp-improvements.md
+/qa.md
+/qa2.md

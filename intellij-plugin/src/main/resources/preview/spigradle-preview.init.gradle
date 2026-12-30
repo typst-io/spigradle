@@ -1,0 +1,153 @@
+// Added by the Spigradle IDE plugin to the build it runs for a bukkit-view preview; the project files are not changed.
+// It compiles the source set and writes the classpath, MockBukkit, Mockito and the toolchain's java executable to a JSON file.
+
+def props = gradle.startParameter.projectProperties
+def outPath = props['spigradle.preview.out']
+def targetPath = props['spigradle.preview.project'] ?: ':'
+def sourceSetName = props['spigradle.preview.sourceSet'] ?: 'main'
+def mockBukkit = props['spigradle.preview.mockbukkit']
+def mockito = props['spigradle.preview.mockito']
+
+if (outPath == null) {
+    return
+}
+
+allprojects { project ->
+    if (project.path != targetPath) {
+        return
+    }
+    project.pluginManager.withPlugin('java') {
+        def sourceSets = project.extensions.getByName('sourceSets')
+        project.tasks.register('spigradleViewPreview') { task ->
+            task.group = 'spigradle'
+            task.description = 'Resolves the classpath of a bukkit-view preview (Spigradle IDE plugin).'
+            def sourceSet = sourceSets.getByName(sourceSetName)
+            task.dependsOn(sourceSet.classesTaskName)
+            if (sourceSetName != 'main') {
+                task.dependsOn(sourceSets.getByName('main').classesTaskName)
+            }
+            try {
+                task.notCompatibleWithConfigurationCache('Resolves the preview classpath while running')
+            } catch (MissingMethodException ignored) {
+                // Gradle older than 7.4.
+            }
+            task.doLast {
+                def notes = []
+                def java = null
+                def javaExtension = project.extensions.findByType(org.gradle.api.plugins.JavaPluginExtension)
+                // Without a toolchain the IDE picks a JDK that can at least run the project's classes.
+                def javaVersion = javaExtension?.targetCompatibility?.majorVersion?.toInteger() ?: 8
+                try {
+                    def toolchains = project.extensions.findByType(org.gradle.jvm.toolchain.JavaToolchainService)
+                    if (toolchains != null && javaExtension != null) {
+                        def launcher = toolchains.launcherFor(javaExtension.toolchain).get()
+                        java = launcher.executablePath.asFile.absolutePath
+                        javaVersion = launcher.metadata.languageVersion.asInt()
+                    }
+                } catch (Throwable t) {
+                    notes << ("Java toolchain: " + t.message)
+                }
+                // MockBukkit checks that it runs on the Paper API it was built for, so its own dependencies win over
+                // the project's copies of the same modules (paper-api, adventure, guava...).
+                def mockFiles = []
+                def mockModules = [] as Set
+                def runtime = project.configurations.getByName(sourceSet.runtimeClasspathConfigurationName)
+                def resolve = { List<String> notations ->
+                    def config = project.configurations.detachedConfiguration(
+                            notations.collect { project.dependencies.create(it) } as org.gradle.api.artifacts.Dependency[])
+                    config.attributes { attrs ->
+                        runtime.attributes.keySet().each { key -> attrs.attribute(key, runtime.attributes.getAttribute(key)) }
+                    }
+                    config.incoming.artifacts.artifacts
+                }
+                def addMocks = { artifacts ->
+                    artifacts.each { artifact ->
+                        mockFiles << artifact.file
+                        def id = artifact.id.componentIdentifier
+                        if (id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) {
+                            mockModules << (id.group + ':' + id.module)
+                        }
+                    }
+                }
+                // Stands in for classes a view needs but the preview cannot create. It shares Byte Buddy with MockBukkit,
+                // so both are resolved together.
+                def mockitoNotation = []
+                def agent = null
+                if (mockito && javaVersion < 11) {
+                    // Mockito's agent would keep an older JVM from starting.
+                    notes << ('Classes cannot be mocked on Java ' + javaVersion + ', only interfaces')
+                } else if (mockito) {
+                    try {
+                        def artifacts = resolve([mockito])
+                        agent = artifacts.find { it.file.name.startsWith('mockito-core-') }?.file
+                        mockitoNotation = [mockito]
+                        if (!mockBukkit) {
+                            addMocks(artifacts)
+                        }
+                    } catch (Throwable t) {
+                        notes << ("Classes cannot be mocked, " + mockito + " could not be resolved: " + t.message)
+                    }
+                }
+                if (mockBukkit) {
+                    try {
+                        def mockModule = mockBukkit.split(':').take(2).join(':')
+                        def artifacts = resolve([mockBukkit] + mockitoNotation)
+                        // MockBukkit names the Paper API it was built for in its manifest and refuses to start on another one.
+                        def mockJar = artifacts.find { a ->
+                            def id = a.id.componentIdentifier
+                            id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier && (id.group + ':' + id.module) == mockModule
+                        }
+                        def paperVersion = null
+                        if (mockJar != null) {
+                            def jar = new java.util.jar.JarFile(mockJar.file)
+                            try {
+                                paperVersion = jar.manifest?.mainAttributes?.getValue('Paper-Version')
+                            } finally {
+                                jar.close()
+                            }
+                        }
+                        if (paperVersion) {
+                            artifacts = resolve([mockBukkit, 'io.papermc.paper:paper-api:' + paperVersion] + mockitoNotation)
+                            // Other server APIs would shadow the org.bukkit classes MockBukkit implements.
+                            mockModules.addAll(['org.spigotmc:spigot-api', 'org.bukkit:bukkit', 'com.destroystokyo.paper:paper-api',
+                                                'dev.folia:folia-api', 'org.purpurmc.purpur:purpur-api'])
+                            notes << ('Running on paper-api ' + paperVersion + ', the version ' + mockBukkit + ' was built for')
+                        }
+                        addMocks(artifacts)
+                    } catch (Throwable t) {
+                        notes << ("MockBukkit " + mockBukkit + " could not be resolved: " + t.message)
+                    }
+                }
+                def files = new LinkedHashSet<File>()
+                files.addAll(sourceSet.output.files)
+                def addClasspath = { String name ->
+                    project.configurations.getByName(name).incoming.artifacts.artifacts.each { artifact ->
+                        def id = artifact.id.componentIdentifier
+                        if (id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier &&
+                                mockModules.contains(id.group + ':' + id.module)) {
+                            return
+                        }
+                        files << artifact.file
+                    }
+                }
+                if (sourceSetName != 'main') {
+                    files.addAll(sourceSets.getByName('main').output.files)
+                }
+                files.addAll(mockFiles)
+                addClasspath(sourceSet.runtimeClasspathConfigurationName)
+                addClasspath(sourceSet.compileClasspathConfigurationName)
+                if (sourceSetName != 'main') {
+                    // compileOnly dependencies of main (e.g. the Paper API) are not inherited by other source sets.
+                    addClasspath(sourceSets.getByName('main').compileClasspathConfigurationName)
+                }
+                def result = [
+                        classpath: files.findAll { it.exists() }.collect { it.absolutePath },
+                        java     : java,
+                        agent    : agent != null && mockFiles.any { it.name.startsWith('mockito-core-') } ? agent.absolutePath : null,
+                        notes    : notes,
+                ]
+                new File(outPath).setText(groovy.json.JsonOutput.toJson(result), 'UTF-8')
+            }
+        }
+    }
+}

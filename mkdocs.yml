@@ -2,7 +2,7 @@ site_name: Spigradle
 nav:
   - Home: index.md
   - Concepts: concepts.md
-  - Spigot: spigot_plugin.md
+  - Paper: paper_plugin.md
   - Bungee: bungeecord_plugin.md
   - NukkitX: nukkit_plugin.md
   - Multi-Module: multimodule.md

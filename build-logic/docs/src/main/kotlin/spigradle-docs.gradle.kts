@@ -1,4 +1,6 @@
-import org.apache.tools.ant.filters.ConcatFilter
+import io.typst.spigradle.docs.CheckDocVersionsTask
+import io.typst.spigradle.docs.DocVersionsTask
+import io.typst.spigradle.docs.UpdateDocVersionsTask
 
 plugins {
     java
@@ -42,54 +44,21 @@ dokka {
     }
 }
 
-tasks {
-    val spigradleVersion = project.providers.gradleProperty("spigradle.version")
-    val spigotCatalogVersion = project.providers.gradleProperty("catalog.spigot.version")
-    val bungeeCatalogVersion = project.providers.gradleProperty("catalog.bungee.version")
-    val nukkitCatalogVersion = project.providers.gradleProperty("catalog.nukkit.version")
-    val commonCatalogVersion = project.providers.gradleProperty("catalog.common.version")
-    val updateTemplateDocs by registering {
-        group = "spigradle build"
-        val rootDir = project.rootDir
-        val docsDir = rootDir.resolve("docs")
-        fun CopySpec.configure() {
-            expand(
-                "GRADLE_VERSION" to gradle.gradleVersion,
-                "SPIGRADLE_VERSION" to spigradleVersion.get(),
-                "KOTLIN_VERSION" to "2.2.20",
-                "SHADOW_JAR_VERSION" to "9.2.2",
-                "IDEA_EXT_VERSION" to "1.3",
-                "SPIGOT_CATALOG_VERSION" to spigotCatalogVersion.get(),
-                "BUNGEE_CATALOG_VERSION" to bungeeCatalogVersion.get(),
-                "NUKKIT_CATALOG_VERSION" to nukkitCatalogVersion.get(),
-                "COMMON_CATALOG_VERSION" to commonCatalogVersion.get(),
-            )
-            filter<ConcatFilter>(
-                mapOf(
-                    "prepend" to docsDir.resolve("header").resolve("header.md")
-                )
-            )
-            rename { name ->
-                name.replace(Regex("^template_"), "")
-            }
-        }
-        doLast {
-            copy {
-                from(docsDir.resolve("templates"))
-                include("*.md")
-                into(docsDir)
-                configure()
-            }
-            copy {
-                from(docsDir.resolve("root-templates"))
-                include("*.md")
-                into(rootDir)
-                configure()
-            }
-        }
-    }
+val ideaExt = extensions.getByType<VersionCatalogsExtension>().named("libs").findVersion("ideaExt").get()
+tasks.withType<DocVersionsTask>().configureEach {
+    val rootDirectory = isolated.rootProject.projectDirectory
+    docs.from(rootDirectory.file("README.md"), rootDirectory.dir("docs").asFileTree.matching { include("*.md") })
+    propertiesFile = rootDirectory.file("gradle.properties")
+    gradleVersion = gradle.gradleVersion
+    ideaExtVersion = ideaExt.requiredVersion
+    rootDir = rootDirectory
+}
 
-    javadoc {
-        dependsOn(updateTemplateDocs)
-    }
+val updateDocVersions = tasks.register<UpdateDocVersionsTask>("updateDocVersions")
+val checkDocVersions = tasks.register<CheckDocVersionsTask>("checkDocVersions") {
+    mustRunAfter(updateDocVersions)
+}
+
+tasks.check {
+    dependsOn(checkDocVersions)
 }
