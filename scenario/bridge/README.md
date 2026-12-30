@@ -103,6 +103,9 @@ Items are like the ones of the client, with `meta` for what else their `ItemMeta
 | `packets.unwatch` | `type?` (all)                                                                                 | `{}`                                                                                       |
 | `ticks.wait`   | `ticks`                                                                                          | `{}` after so many ticks of the client                                                     |
 
+- Every method has the parameters `syncBefore?=false`, `syncAfter?=false` and `plugin?=true` too: it does a `sync` before or after
+  it, in the same request. What needs the main thread is done there in the turn in which the answer of the server is handled, so
+  it doesn't have to wait for a frame once more. If the method has made the player leave, the `sync` after it isn't an error.
 - `java.execute` of the client is like the one of the server, with the packages of `net.minecraft` imported, but without
   `wait`. The names in the game change with its version.
 - The `type` of a screen is the simple name of its class in the game, e.g. `TitleScreen`, `JoinMultiplayerScreen`,
@@ -143,6 +146,15 @@ the server.
   and then.
 - `keys` clicks in the world at once, but the same key only once in a tick, and it hits an entity only 5 ticks after the last click: a
   hit is weaker the sooner it comes. What takes time, such as walking, sneaking, digging and eating, takes the ticks that it needs.
+- `keys` with `hold` or `release` and `look` don't wait for the tick in which the client tells the server, so several of them in a row
+  happen in the same one. What needs them to be told waits for it: `sync`, and a click, which does something else while the player
+  sneaks. Only the same key waits for a tick before it changes again: the game looks at the keys in its ticks, so it would never
+  see one that goes down and up between two of them.
+- Paper ignores a right click if more than 9 of their packets come in 0.3 seconds, and one has up to 4 of them. So `keys` waits
+  before a right click that would be ignored.
+- Each call waits for the end of the frame that is being drawn, so whatever can be done at once is done in one call on the main
+  thread, see `GameThread.callUntilDone`. A client whose window is shown runs without the limit on the compiler of the JVM: with it,
+  many entities make a frame take 40 ms.
 - A hidden client draws 20 frames a second, and fewer while calls keep coming. A `screenshot` draws its own.
 - Paper disconnects a player who sends more than 500 packets a second for 7 seconds, so `sync` waits if there are too many.
 

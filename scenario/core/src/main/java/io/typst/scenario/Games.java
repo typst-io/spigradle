@@ -147,6 +147,19 @@ final class Games {
         games.used().forEach(Client::requirePlayer);
     }
 
+    /**
+     * Waits for the keys and the views of the players, which nothing has waited for yet.
+     */
+    static void settlePlayers() {
+        Games games;
+        synchronized (Games.class) {
+            games = current;
+        }
+        if (games != null) {
+            games.used().forEach(Client::settle);
+        }
+    }
+
     private static List<Path> clientDirectories() {
         String directories = System.getProperty("scenario.clients");
         if (directories != null) {

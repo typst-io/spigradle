@@ -18,6 +18,8 @@ package io.typst.scenario.fabric;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PacketLimitTest {
     // nanoTime can be negative
     private long now = -TimeUnit.SECONDS.toNanos(3);
-    private final PacketLimit limit = new PacketLimit(() -> now);
+    private final PacketLimit limit = PacketLimit.ofAll(() -> now);
 
     private void send(int count) {
         for (int i = 0; i < count; i++) {
@@ -44,6 +46,32 @@ class PacketLimitTest {
         assertTrue(limit.isReached());
         now += TimeUnit.MILLISECONDS.toNanos(300);
         assertFalse(limit.isReached());
+    }
+
+    @Test
+    void theServerNeverGetsMoreRightClicksThanItHandles() {
+        PacketLimit clicks = PacketLimit.ofRightClicks(() -> now);
+        List<Long> sent = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            while (clicks.isReached()) {
+                now += TimeUnit.MILLISECONDS.toNanos(1);
+            }
+            // two for each hand
+            for (int j = 0; j < 4; j++) {
+                clicks.add();
+                sent.add(now);
+            }
+        }
+        for (long first : sent) {
+            long end = first + TimeUnit.MILLISECONDS.toNanos(300);
+            assertTrue(sent.stream().filter(it -> it >= first && it < end).count() <= 9);
+        }
+        // a click that does something has one packet, and five of them don't wait
+        now += TimeUnit.SECONDS.toNanos(1);
+        for (int i = 0; i < 5; i++) {
+            assertFalse(clicks.isReached());
+            clicks.add();
+        }
     }
 
     @Test

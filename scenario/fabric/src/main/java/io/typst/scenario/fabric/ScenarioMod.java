@@ -60,18 +60,19 @@ public final class ScenarioMod {
         handlers.put("look", Keys::look);
         handlers.put("reset", Keys::reset);
         handlers.put("chat.send", Chat::send);
-        handlers.put("chat.read", Chat::read);
+        handlers.put("chat.read", Sync.before(Chat::read));
         handlers.put("chat.complete", Chat::complete);
         handlers.put("sync", Sync::handle);
-        handlers.put("packets.watch", Packets::watch);
-        handlers.put("packets.read", Packets::read);
-        handlers.put("packets.unwatch", Packets::unwatch);
+        handlers.put("packets.watch", Sync.before(Packets::watch));
+        handlers.put("packets.read", Sync.before(Packets::read));
+        handlers.put("packets.unwatch", Sync.before(Packets::unwatch));
         handlers.put("player.state", PlayerState::read);
         handlers.put("java.execute", ClientCode::execute);
         handlers.put("ticks.wait", params -> {
             GameThread.awaitTicks(params.getInt("ticks"));
             return Map.of();
         });
+        handlers.replaceAll((name, handler) -> Sync.around(handler));
         try {
             Path gameDir = FabricLoader.getInstance().getGameDir().toAbsolutePath();
             server = BridgeServer.start(gameDir.resolve(BridgeServer.FILE_NAME), handlers);

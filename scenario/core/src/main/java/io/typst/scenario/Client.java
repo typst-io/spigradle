@@ -27,6 +27,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * A running client, which plays as its player.
@@ -37,6 +39,8 @@ public final class Client {
     private static final int MAX_KINDS = 4;
 
     private static final long TICK_NANOS = 50_000_000;
+    // they can open a menu, which changes what the next key does
+    private static final Set<String> CLICKS = Set.of("left_click", "right_click", "attack", "use");
 
     private final Game game;
     private final String name;
@@ -45,6 +49,8 @@ public final class Client {
     // what is before them has reached the server and the client
     private long syncedCall = -1;
     private long syncedAt;
+    // the player has done something with steer that nobody has waited for yet; another thread may look at the game
+    private volatile boolean isSteering;
     // where the scenario has started
     private final long start;
     private long since;
@@ -69,7 +75,7 @@ public final class Client {
      * Saves what the player sees as an image, and returns its file.
      */
     public Path screenshot() {
-        JsonObject image = readScreen("screenshot", new JsonObject());
+        JsonObject image = askScreen("screenshot", new JsonObject(), needsSync(true), false);
         Path file;
         try {
             // running the scenario again takes it again, so nothing of it has to stay in the project
@@ -87,8 +93,8 @@ public final class Client {
     public void chat(String text) {
         JsonObject params = new JsonObject();
         params.addProperty("message", text);
-        call("chat.send", params);
-        syncAfterActing();
+        // it has another way to the server than the keys
+        ask("chat.send", params, isSteering, true);
     }
 
     /**
@@ -99,7 +105,7 @@ public final class Client {
     public void input(String text) {
         JsonObject params = new JsonObject();
         params.addProperty("text", text);
-        actOnScreen("screen.input", params);
+        askScreen("screen.input", params, needsSync(true), true);
     }
 
     /**
@@ -116,16 +122,9 @@ public final class Client {
      * returns.
      */
     public Object java(String code) {
-        syncBeforeReading();
-        Object value;
-        try {
-            value = game.executeJava(code, null);
-        } catch (ScenarioException e) {
-            requireOnline();
-            throw e;
-        }
-        syncAfterActing();
-        return value;
+        JsonObject params = new JsonObject();
+        params.addProperty("code", code);
+        return Values.ofJson(ask("java.execute", params, needsSync(true), true).get("value"));
     }
 
     /**
@@ -133,8 +132,7 @@ public final class Client {
      * the titles and the action bar, without colors. {@code contains("text")} is true if the text is in one of them.
      */
     public List<String> messages() {
-        syncBeforeReading();
-        JsonObject page = readMessages(since);
+        JsonObject page = ask("chat.read", messagesSince(since), needsSync(true), false);
         // the titles and the action bars are counted apart from the chat
         if (page.has("dropped") || page.has("droppedLanes")) {
             throw new ScenarioException(name + " got more than " + MAX_MESSAGES + " messages, so the first ones are lost. "
@@ -147,8 +145,9 @@ public final class Client {
      * Ignores the messages that have come until now.
      */
     public void clearMessages() {
-        syncBeforeReading();
-        since = requireOnline().get("chatCursor").getAsLong();
+        JsonObject status = ask("status", new JsonObject(), needsSync(true), false);
+        requireOnline(status);
+        since = status.get("chatCursor").getAsLong();
     }
 
     /**
@@ -157,7 +156,8 @@ public final class Client {
      * menu. An empty slot is null. A widget has {@code type(), text(), active(), value()}.
      */
     public Screen screen() {
-        Map<String, Object> screen = Values.mapOf(Values.ofJson(readScreen("screen.read", new JsonObject())));
+        Map<String, Object> screen = Values.mapOf(Values.ofJson(
+                askScreen("screen.read", new JsonObject(), needsSync(true), false)));
         List<Map<String, Object>> widgets = Values.listOf(screen.get("widgets"));
         boolean isOpen = Boolean.TRUE.equals(screen.get("open"));
         hasSeenMenu |= isOpen;
@@ -189,10 +189,7 @@ public final class Client {
     }
 
     private void hover(JsonObject params) {
-        readScreen("mouse.hover", params);
-        // it has waited for the menu, so a click doesn't have to
-        syncedCall = Game.calls();
-        syncedAt = System.nanoTime();
+        askScreen("mouse.hover", params, needsSync(true), false);
     }
 
     /**
@@ -204,7 +201,7 @@ public final class Client {
         if (keys.length == 0) {
             throw new IllegalArgumentException("press needs a key");
         }
-        actOnScreen("keys", keysOf(keys, "press"));
+        askScreen("keys", keysOf(keys, "press"), needsSync(true), true);
     }
 
     /**
@@ -215,14 +212,18 @@ public final class Client {
             throw new IllegalArgumentException("hold needs a key");
         }
         isHolding = true;
-        actOnScreen("keys", keysOf(keys, "hold"));
+        steer(canClick(keys), () -> askScreen("keys", keysOf(keys, "hold"), needsSync(false), false));
     }
 
     /**
      * Lets go of the keys, or of all.
      */
     public void release(String... keys) {
-        actOnScreen("keys", keysOf(keys, "release"));
+        steer(canClick(keys), () -> askScreen("keys", keysOf(keys, "release"), needsSync(false), false));
+    }
+
+    private static boolean canClick(String[] keys) {
+        return keys.length == 0 || Stream.of(keys).anyMatch(CLICKS::contains);
     }
 
     private static JsonObject keysOf(String[] keys, String mode) {
@@ -244,9 +245,7 @@ public final class Client {
         params.addProperty("x", x);
         params.addProperty("y", y);
         params.addProperty("z", z);
-        syncBeforeReading();
-        call("look", params);
-        syncAfterActing();
+        steer(false, () -> ask("look", params, needsSync(false), false));
     }
 
     /**
@@ -331,36 +330,73 @@ public final class Client {
     }
 
     private JsonObject read(String method, JsonObject params) {
-        syncBeforeReading();
-        return call(method, params);
+        return ask(method, params, needsSync(true), false);
     }
 
     /**
-     * Reads or uses the open screen, which works before the player has joined too: the server may ask something first, e.g.
-     * whether to install its resource pack. There is no player then whose packets could be waited for.
+     * Calls the client, with the syncs around it in the same request: each one of its own would wait for a frame once more.
+     *
+     * @param before whether to wait for what the server has sent until now, e.g. a menu that its code has opened
+     * @param after  whether to wait until the server has handled it, and the client has got what came of it
+     * @throws ScenarioException if it fails, which says why if the player isn't there
      */
-    private JsonObject readScreen(String method, JsonObject params) {
+    private JsonObject ask(String method, JsonObject params, boolean before, boolean after) {
         try {
-            // the menu may still be on its way
-            syncBeforeReading();
+            return askOnce(method, params, before, after);
         } catch (ScenarioException e) {
-            if (!isBeforeJoining()) {
-                throw e;
-            }
-        }
-        try {
-            return game.call(method, params);
-        } catch (ScenarioException e) {
-            if (!isBeforeJoining()) {
-                requireOnline();
-            }
+            requireOnline();
             throw e;
         }
     }
 
-    private void actOnScreen(String method, JsonObject params) {
-        readScreen(method, params);
-        syncAfterActing();
+    /**
+     * Like {@link #ask}, for what reads or uses the open screen. It works before the player has joined too: the server may ask
+     * something first, e.g. whether to install its resource pack. There is no player then whose packets could be waited for.
+     */
+    private JsonObject askScreen(String method, JsonObject params, boolean before, boolean after) {
+        try {
+            return askOnce(method, params, before, after);
+        } catch (ScenarioException e) {
+            if (!isBeforeJoining()) {
+                requireOnline();
+                throw e;
+            }
+            if (!before) {
+                throw e;
+            }
+            // it has only failed to wait
+            return game.call(method, withoutSync(params));
+        }
+    }
+
+    private JsonObject askOnce(String method, JsonObject params, boolean before, boolean after) {
+        if (before || after) {
+            params.addProperty("syncBefore", before);
+            params.addProperty("syncAfter", after);
+            params.addProperty("plugin", hasPlugin);
+        }
+        if (before) {
+            isSteering = false;
+        }
+        long calls = Game.calls();
+        boolean isSynced = before || syncedCall == calls;
+        long begun = System.nanoTime();
+        JsonObject result = game.call(method, params);
+        if (after || before) {
+            syncedAt = after ? System.nanoTime() : begun;
+        }
+        // reading has changed nothing, unless another thread of the scenario has done something meanwhile
+        if (after || isSynced && Game.calls() == calls + 1) {
+            syncedCall = Game.calls();
+        }
+        return result;
+    }
+
+    private static JsonObject withoutSync(JsonObject params) {
+        for (String name : List.of("syncBefore", "syncAfter", "plugin")) {
+            params.remove(name);
+        }
+        return params;
     }
 
     private boolean isBeforeJoining() {
@@ -369,49 +405,60 @@ public final class Client {
     }
 
     /**
-     * Waits for what the server has sent until now, e.g. a menu that its code has opened. What has just been waited for
-     * after an action isn't again, so that two clicks can follow each other fast.
+     * Whether something may have come from the server that the client hasn't got yet. What has just been waited for after an
+     * action isn't again, so that two clicks can follow each other fast.
+     *
+     * @param needsSteering whether what comes next has to see what {@link #steer} has done
      */
-    private void syncBeforeReading() {
-        if (Game.calls() != syncedCall || System.nanoTime() - syncedAt > TICK_NANOS) {
-            sync();
-        }
+    private boolean needsSync(boolean needsSteering) {
+        return needsSteering && isSteering || Game.calls() != syncedCall || System.nanoTime() - syncedAt > TICK_NANOS;
     }
 
     /**
-     * Waits until the server has handled the action, and the client has got what came of it.
+     * Holds the keys or turns the player, which the game only looks at in its ticks. Nothing waits for that here: several in a
+     * row happen in the same tick, and the main thread of the server handles them in their order. The next function that looks
+     * at the game waits, and so does the one that goes another way than they do, like the chat, which has a thread of its own:
+     * see {@link #settle}.
+     *
+     * @param canClick whether something may come of it that the next key has to see, e.g. a menu
      */
-    private void syncAfterActing() {
-        try {
-            sync();
-        } catch (ScenarioException e) {
-            if (game.call("status", new JsonObject()).get("inWorld").getAsBoolean()) {
-                throw e;
-            }
-            // the action has made the player leave, which the next function tells
-        }
+    private void steer(boolean canClick, Runnable action) {
+        action.run();
+        syncedCall = canClick ? -1 : Game.calls();
+        isSteering = true;
     }
 
-    private void sync() {
-        JsonObject params = new JsonObject();
-        params.addProperty("plugin", hasPlugin);
-        call("sync", params);
-        syncedCall = Game.calls();
-        syncedAt = System.nanoTime();
+    /**
+     * Waits for what {@link #steer} has done, before something else looks at the game: the server, or another player.
+     */
+    void settle() {
+        if (!isSteering) {
+            return;
+        }
+        isSteering = false;
+        try {
+            JsonObject params = new JsonObject();
+            params.addProperty("plugin", hasPlugin);
+            game.call("sync", params);
+            syncedCall = Game.calls();
+            syncedAt = System.nanoTime();
+        } catch (ScenarioException ignored) {
+            // the player isn't there anymore, which the next function of the player tells. The server goes on
+        }
     }
 
     /**
      * The messages since the scenario has started, as far as they are remembered, also after the player has left.
      */
     List<String> latestMessages() {
-        return textsOf(readMessages(start));
+        return textsOf(game.call("chat.read", messagesSince(start)));
     }
 
-    private JsonObject readMessages(long since) {
+    private static JsonObject messagesSince(long since) {
         JsonObject params = new JsonObject();
         params.addProperty("since", since);
         params.addProperty("limit", MAX_MESSAGES * MAX_KINDS);
-        return game.call("chat.read", params);
+        return params;
     }
 
     private static List<String> textsOf(JsonObject page) {
@@ -420,16 +467,6 @@ public final class Client {
             texts.add(Values.withoutColors(message.getAsJsonObject().get("text").getAsString()));
         }
         return texts;
-    }
-
-    private JsonObject call(String method, JsonObject params) {
-        try {
-            return game.call(method, params);
-        } catch (ScenarioException e) {
-            // it says why the player isn't there
-            requireOnline();
-            throw e;
-        }
     }
 
     /**

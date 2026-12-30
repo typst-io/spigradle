@@ -241,6 +241,56 @@ class MainTest {
     }
 
     @Test
+    void keysAndViewsAreOnlyWaitedForByWhatLooksAtThem() throws Exception {
+        assertEquals(0, run("-", """
+                var alice = client("alice");
+                alice.state();
+                alice.hold("sneak");
+                alice.lookAt(1.5, 64, 2);
+                alice.release("sneak");
+                delay(ticks(1));
+                server().java("3");
+                alice.state();
+                check(true);
+                """).exitCode);
+        List<String> calls = alice.calls.stream().filter(it -> List.of("sync", "keys", "look", "player.state").contains(it)).toList();
+        // three in a row, then once for the server, and once for what it did. The keys are let go of at the end
+        assertEquals(List.of("sync", "player.state", "keys", "look", "keys", "sync", "sync", "player.state", "keys"), calls);
+    }
+
+    @Test
+    void whatGoesAnotherWayThanTheKeysWaitsForThem() throws Exception {
+        assertEquals(0, run("-", """
+                var alice = client("alice");
+                alice.state();
+                alice.hold("sneak");
+                alice.chat("the chat has its own thread");
+                alice.release("sneak");
+                alice.hold("use");
+                alice.hold("forward");
+                check(true);
+                """).exitCode);
+        List<String> calls = alice.calls.stream().filter(it -> List.of("sync", "keys", "chat.send").contains(it)).toList();
+        // the last sync is for a menu that the click may have opened, and the last keys are let go of at the end
+        assertEquals(List.of("sync", "keys", "sync", "chat.send", "sync", "keys", "keys", "sync", "keys", "keys"), calls);
+    }
+
+    @Test
+    void theServerGoesOnAfterAPlayerWhoIsGone() throws Exception {
+        Result result = run("-", """
+                var alice = client("alice");
+                alice.state();
+                alice.hold("sneak");
+                server().command("before");
+                alice.chat("/leave");
+                check(server().command("list").contains("ran"));
+                """);
+        assertEquals(2, result.exitCode, result.output);
+        assertTrue(result.output.contains("alice was disconnected"), result.output);
+        assertTrue(server.calls.stream().filter("command.run"::equals).count() == 2, server.calls.toString());
+    }
+
+    @Test
     void failed() throws Exception {
         Result result = run("-", """
                 var alice = client("alice");

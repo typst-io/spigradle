@@ -24,6 +24,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import io.typst.scenario.bridge.BridgeServer;
 import io.typst.scenario.bridge.Journal;
+import io.typst.scenario.bridge.Params;
 import io.typst.scenario.bridge.RpcException;
 import io.typst.scenario.bridge.RpcHandler;
 
@@ -200,8 +201,23 @@ final class FakeGame implements AutoCloseable {
         });
         Map<String, RpcHandler> logged = new HashMap<>();
         handlers.forEach((name, handler) -> logged.put(name, params -> {
+            // like the client, which does them around it
+            boolean isBefore = params.getBoolean("syncBefore", false);
+            boolean isAfter = params.getBoolean("syncAfter", false);
+            Params sync = new Params(new JsonObject());
+            if (params.has("syncBefore")) {
+                sync.json().add("plugin", params.json().get("plugin"));
+                List.of("syncBefore", "syncAfter", "plugin").forEach(params.json()::remove);
+            }
+            if (isBefore) {
+                logged.get("sync").handle(sync);
+            }
             calls.add(name);
-            return handler.handle(params);
+            Object result = handler.handle(params);
+            if (isAfter && isInWorld()) {
+                logged.get("sync").handle(sync);
+            }
+            return result;
         }));
         server = BridgeServer.start(directory.resolve(BridgeServer.FILE_NAME), logged);
     }

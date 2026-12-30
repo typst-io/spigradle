@@ -69,6 +69,9 @@ after some use. The command only gives it the scenario, and prints what comes ba
 - `Launcher` has to start fast: no lambdas, no `java.nio`, nothing else that Java has to load.
 - After each action of a player and before each look at a client, the SDK waits for a marker, see `Sync` in
   `scenario-fabric`. A new function of `Client` has to do it too.
+- Only `hold`, `release` and `lookAt` don't wait after them, see `Client.steer`: the main thread of the server handles them in their
+  order. What looks at a game waits for them instead, also at the server or at another player, and so does what goes another way
+  to the server, e.g. the chat, which has a thread of its own. `Game.call` does it for all the methods but its `BLIND_METHODS`.
 - Before the player has joined, nothing can answer the marker. Only the functions of the open screen go on without it, see
   `Client.readScreen`: the player may have to answer a question of the server to join. All the others throw.
 - What waits has to call `Games.requirePlayers` now and then, or a scenario waits in vain for a player who was kicked.

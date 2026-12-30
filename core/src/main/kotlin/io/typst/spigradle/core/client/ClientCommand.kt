@@ -61,11 +61,14 @@ object ClientCommand {
                 add(FAST_COMPILER_OPTION)
             }
             addAll(versionArgs)
+            add("-Xmx2G")
+            if (hidden) {
+                // starts faster with a third of the CPU time, which the debug server needs at the same moment. But it draws many
+                // entities at 20 frames a second instead of 100, and a scenario waits for the frames of a window that is shown
+                add("-XX:TieredStopAtLevel=1")
+            }
             addAll(
                 listOf(
-                    "-Xmx2G",
-                    // starts faster with a third of the CPU time, which the debug server needs at the same moment
-                    "-XX:TieredStopAtLevel=1",
                     "-Dfabric.addMods=${(launch.mods + listOfNotNull(mod?.absolutePath)).joinToString(File.pathSeparator)}",
                     // Gradle reads the output of the game in UTF-8
                     "-Dstdout.encoding=UTF-8",

@@ -16,6 +16,7 @@
 
 package io.typst.scenario.fabric;
 
+import io.typst.scenario.bridge.Params;
 import io.typst.scenario.bridge.RpcException;
 import net.minecraft.client.Minecraft;
 
@@ -50,7 +51,7 @@ public final class GameThread {
     // how many frames and ticks have begun
     private static long frames;
     private static long endedFrames;
-    private static long ticks;
+    private static volatile long ticks;
     private static CompletableFuture<?> urgent = CompletableFuture.completedFuture(null);
     private static long lastFrame = System.nanoTime();
     private static boolean canSkipFrames;
@@ -72,23 +73,51 @@ public final class GameThread {
     }
 
     static <T> T call(Callable<T> task) throws Exception {
+        Params due = Sync.takeDue();
+        if (due != null) {
+            return Sync.await(due, task);
+        }
         CompletableFuture<T> result = new CompletableFuture<>();
-        lastCall = System.nanoTime();
+        onCalled();
         Minecraft.getInstance().execute(() -> {
-            if (result.isDone()) {
-                return; // the caller has given up
-            }
-            try {
-                result.complete(task.call());
-            } catch (Throwable e) {
-                result.completeExceptionally(e);
-            }
+            complete(result, task);
         });
         try {
             return await(result);
         } finally {
             result.cancel(false);
-            lastCall = System.nanoTime();
+            onCalled();
+        }
+    }
+
+    /**
+     * Has to be called on the main thread.
+     */
+    static <T> void complete(CompletableFuture<T> result, Callable<T> task) {
+        if (result.isDone()) {
+            return; // the caller has given up
+        }
+        try {
+            result.complete(task.call());
+        } catch (Throwable e) {
+            result.completeExceptionally(e);
+        }
+    }
+
+    /**
+     * Tells that another call may follow soon, which a frame would hold up.
+     */
+    static void onCalled() {
+        lastCall = System.nanoTime();
+    }
+
+    /**
+     * Runs {@code task} until it returns 0, each time after as many ticks as it has returned. While the game draws, a call has to
+     * wait for the end of the frame, so whatever can be done at once belongs into one.
+     */
+    static void callUntilDone(Callable<Integer> task) throws Exception {
+        for (int ticks = call(task); ticks > 0; ticks = call(task)) {
+            awaitTicks(ticks);
         }
     }
 
@@ -112,7 +141,7 @@ public final class GameThread {
     }
 
     /**
-     * How many ticks the client has run. Has to be called on the main thread.
+     * How many ticks the client has run.
      */
     static long ticks() {
         return ticks;

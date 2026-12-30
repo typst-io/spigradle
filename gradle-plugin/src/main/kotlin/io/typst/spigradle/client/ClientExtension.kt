@@ -62,8 +62,7 @@ abstract class ClientExtension {
      *
      * They come after the default arguments, so they override them:
      * - `-Xmx2G`
-     * - `-XX:TieredStopAtLevel=1`, which makes the client start faster but limits its peak frame rate.
-     *   Add `-XX:TieredStopAtLevel=4` to play with a high frame rate.
+     * - `-XX:TieredStopAtLevel=1` with `--hidden`, which makes the client start faster but limits its peak frame rate.
      *
      * To play without signing in, add `-Ddevauth.enabled=false`; the server has to set `online-mode=false`.
      */

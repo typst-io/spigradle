@@ -83,13 +83,19 @@ public final class Keys {
 
     // from another click to a hit, which is weaker the sooner it comes, and how many of them it takes to press the button
     private static final int TICKS_BEFORE_HIT = 5;
-    private static final int TICKS_OF_PRESS = 2;
+    private static final int TICKS_OF_PRESS = 1;
     /**
      * The tick in which each key was clicked last in the world, and in which the player was turned; only used on the main
      * thread.
      */
     private static final Map<KeyMapping, Long> CLICKED = new HashMap<>();
     private static long turnedAt = -1;
+    /**
+     * The tick in which each key went down or up last, and in which something was done that the client only tells the server at
+     * the end of the tick; only changed on the main thread.
+     */
+    private static final Map<KeyMapping, Long> CHANGED = new HashMap<>();
+    private static volatile long untoldAt = -1;
 
     private Keys() {
     }
@@ -114,23 +120,43 @@ public final class Keys {
             }
         }
         List<KeyMapping> keys = names.stream().map(name -> KEYS.get(name).apply(options())).toList();
-        if (mode.equals("release")) {
-            GameThread.call(() -> {
+        // nothing waits for the tick that tells the server: what needs it looks at isUntold
+        switch (mode) {
+            case "release" -> GameThread.callUntilDone(() -> {
+                if (isUnseen(keys)) {
+                    return 1;
+                }
                 release(keys);
-                return null;
+                return 0;
             });
-        } else if (GameThread.call(() -> pressOnScreen(names, keys, mode.equals("hold")))) {
-            return Map.of();
-        } else if (mode.equals("hold")) {
-            pushDown(keys, true);
-        } else if (click(keys)) {
-            return Map.of();
-        } else {
-            press(keys);
+            case "hold" -> GameThread.callUntilDone(() -> pressOnScreen(names, keys, true) ? 0 : hold(keys));
+            default -> press(names, keys);
         }
-        // the client tells the server in its next tick
-        GameThread.awaitTicks(1);
         return Map.of();
+    }
+
+    /**
+     * Whether the client hasn't told the server yet which keys are down or where the player looks, which it does in its ticks.
+     * So all that is done between two of them only takes one.
+     */
+    static boolean isUntold() {
+        return untoldAt == GameThread.ticks();
+    }
+
+    /**
+     * Whether one of the keys has just gone down or up: the game only looks at them in its ticks, so it would never know of a
+     * key that goes down and up between two of them.
+     *
+     * @param keys empty for all
+     */
+    private static boolean isUnseen(List<KeyMapping> keys) {
+        return (keys.isEmpty() ? CHANGED.keySet() : keys).stream()
+                .anyMatch(key -> CHANGED.getOrDefault(key, -1L) == GameThread.ticks());
+    }
+
+    private static void markChanged(KeyMapping key) {
+        CHANGED.put(key, GameThread.ticks());
+        untoldAt = GameThread.ticks();
     }
 
     private static void pressEscape(List<String> names, String mode) throws Exception {
@@ -201,51 +227,83 @@ public final class Keys {
         screen.keyReleased(event);
     }
 
+    private static void press(List<String> names, List<KeyMapping> keys) throws Exception {
+        AtomicBoolean isDown = new AtomicBoolean();
+        try {
+            GameThread.callUntilDone(() -> pressOnScreen(names, keys, false) ? 0 : click(keys, isDown));
+            if (isDown.get()) {
+                GameThread.awaitTicks(1);
+            }
+        } finally {
+            if (isDown.get()) {
+                GameThread.call(() -> {
+                    releaseInWorld(keys);
+                    // the tick tells it before it looks at the keys
+                    if (Minecraft.getInstance().player != null && !Compat.sendSelectedSlot()) {
+                        untoldAt = GameThread.ticks();
+                    }
+                    return null;
+                });
+            }
+        }
+    }
+
     /**
      * Clicks the keys now, instead of in the next tick. The server can't tell the difference: it gets the same packets, and
      * the ones of a client can come at any time.
      *
-     * @return false if nothing was clicked, since the keys need the ticks
+     * @param isDown set if the keys need a tick, after which somebody has to release them
+     * @return how many ticks to wait before trying it again, or 0 if it's done
      */
-    private static boolean click(List<KeyMapping> keys) throws Exception {
+    private static int click(List<KeyMapping> keys, AtomicBoolean isDown) throws RpcException {
+        LocalPlayer player = requireInWorld();
         // never the same key twice in a tick: Paper ignores some of the clicks if there are too many
-        while (GameThread.call(() -> keys.stream().anyMatch(key -> CLICKED.getOrDefault(key, -1L) == GameThread.ticks()))) {
-            GameThread.awaitTicks(1);
+        if (keys.stream().anyMatch(key -> CLICKED.getOrDefault(key, -1L) == GameThread.ticks())) {
+            return 1;
         }
-        long ticksLeft = GameThread.call(() -> isHit(keys) ? CLICKED.values().stream()
-                .mapToLong(it -> it + TICKS_BEFORE_HIT - TICKS_OF_PRESS - GameThread.ticks()).max().orElse(0) : 0);
-        GameThread.awaitTicks((int) ticksLeft);
-        boolean isClicked = GameThread.call(() -> {
-            LocalPlayer player = requireInWorld();
-            boolean isHit = isHit(keys);
-            keys.forEach(key -> CLICKED.put(key, GameThread.ticks() + (isHit ? TICKS_OF_PRESS : 0)));
-            if (isHit || !HELD.isEmpty() || !keys.stream().allMatch(Keys::isClick) || options().keyUse.isDown()
-                    || options().keyAttack.isDown() || player.isUsingItem()
-                    // it ends what the last click has begun, like the tick between two clicks
-                    || !Compat.pick() || !Compat.handleKeybinds()) {
-                return false;
-            }
-            keys.forEach(key -> key.clickCount++);
-            boolean isUse = keys.contains(options().keyUse);
-            options().keyUse.setDown(isUse);
-            Compat.handleKeybinds();
-            if (isUse && player.isUsingItem()) {
-                // e.g. a bow or food, which takes ticks
-                HELD.add(options().keyUse);
-            } else {
-                options().keyUse.setDown(false);
-            }
-            return true;
-        });
-        if (isClicked && GameThread.call(() -> !HELD.isEmpty() || !Compat.sendSelectedSlot())) {
-            GameThread.awaitTicks(1);
-            GameThread.call(() -> {
-                releaseInWorld(keys);
-                return null;
-            });
-            GameThread.awaitTicks(1);
+        boolean isHit = isHit(keys);
+        long ticksLeft = isHit ? CLICKED.values().stream()
+                .mapToLong(it -> it + TICKS_BEFORE_HIT - TICKS_OF_PRESS - GameThread.ticks()).max().orElse(0) : 0;
+        if (ticksLeft > 0) {
+            return (int) ticksLeft;
         }
-        return isClicked;
+        if (isTooEarly(keys)) {
+            return 1;
+        }
+        if (isHit || !HELD.isEmpty() || !keys.stream().allMatch(Keys::isClick) || options().keyUse.isDown()
+                || options().keyAttack.isDown() || player.isUsingItem()
+                // it ends what the last click has begun, like the tick between two clicks
+                || !Compat.pick() || !Compat.handleKeybinds()) {
+            // some of them may already be down before the others
+            isDown.set(true);
+            int ticks = pushDown(keys, false);
+            if (ticks == 0) {
+                keys.forEach(key -> CLICKED.put(key, GameThread.ticks() + (isHit ? TICKS_OF_PRESS : 0)));
+            }
+            return ticks;
+        }
+        keys.forEach(key -> CLICKED.put(key, GameThread.ticks()));
+        keys.forEach(key -> key.clickCount++);
+        boolean isUse = keys.contains(options().keyUse);
+        options().keyUse.setDown(isUse);
+        Compat.handleKeybinds();
+        if (isUse && player.isUsingItem()) {
+            // e.g. a bow or food, which takes ticks
+            HELD.add(options().keyUse);
+        } else {
+            options().keyUse.setDown(false);
+        }
+        isDown.set(!HELD.isEmpty() || !Compat.sendSelectedSlot());
+        return 0;
+    }
+
+    /**
+     * Whether the server would do something else than the player wants, or nothing: what a click does may depend on what it
+     * doesn't know yet, e.g. that the player sneaks.
+     */
+    private static boolean isTooEarly(List<KeyMapping> keys) {
+        return keys.stream().anyMatch(Keys::isClick) && isUntold()
+                || keys.contains(options().keyUse) && PacketLimit.isRightClickIgnored();
     }
 
     private static boolean isHit(List<KeyMapping> keys) {
@@ -261,42 +319,40 @@ public final class Keys {
                 || key == options.keySwapOffhand || key == options.keyInventory || List.of(options.keyHotbarSlots).contains(key);
     }
 
-    private static void press(List<KeyMapping> keys) throws Exception {
-        try {
-            pushDown(keys, false);
-            GameThread.awaitTicks(1);
-        } finally {
-            GameThread.call(() -> {
-                releaseInWorld(keys);
-                return null;
-            });
-        }
+    /**
+     * Nobody can press a key that is already down.
+     *
+     * @return how many ticks to wait before trying it again, or 0 if it's done
+     */
+    private static int hold(List<KeyMapping> keys) throws RpcException {
+        requireInWorld();
+        List<KeyMapping> left = keys.stream().filter(key -> !HELD.contains(key)).toList();
+        return left.isEmpty() ? 0 : pushDown(left, true);
     }
 
     /**
      * Sneaks first: the server has to know it before the other keys do something.
+     *
+     * @return how many ticks to wait before trying it again, or 0 if it's done
      */
-    private static void pushDown(List<KeyMapping> keys, boolean dig) throws Exception {
-        GameThread.call(() -> {
-            requireInWorld();
-            if (keys.contains(options().keyShift)) {
-                HELD.add(options().keyShift);
-            }
-            return null;
-        });
-        GameThread.awaitTicks(1);
-        GameThread.call(() -> {
-            requireInWorld();
-            for (KeyMapping key : keys) {
-                key.clickCount++;
-                // a click breaks a block as soon as the button is down for a tick
-                if (key != options().keyAttack || dig) {
-                    HELD.add(key);
-                }
-            }
+    private static int pushDown(List<KeyMapping> keys, boolean dig) {
+        if (isUnseen(keys) || isTooEarly(keys)) {
+            return 1;
+        }
+        if (keys.size() > 1 && keys.contains(options().keyShift) && HELD.add(options().keyShift)) {
+            markChanged(options().keyShift);
             tick();
-            return null;
-        });
+            return 1;
+        }
+        for (KeyMapping key : keys) {
+            key.clickCount++;
+            // a click breaks a block as soon as the button is down for a tick
+            if ((key != options().keyAttack || dig) && HELD.add(key)) {
+                markChanged(key);
+            }
+        }
+        tick();
+        return 0;
     }
 
     private static LocalPlayer requireInWorld() throws RpcException {
@@ -314,19 +370,18 @@ public final class Keys {
 
     static Object look(Params params) throws Exception {
         JsonObject at = params.json();
-        boolean isTold = GameThread.call(() -> {
+        GameThread.call(() -> {
             LocalPlayer player = requireInWorld();
             player.lookAt(EntityAnchorArgument.Anchor.EYES,
                     new Vec3(at.get("x").getAsDouble(), at.get("y").getAsDouble(), at.get("z").getAsDouble()));
             // only once in a tick: a plugin may count how often a player moves
             boolean isFirst = turnedAt != GameThread.ticks();
             turnedAt = GameThread.ticks();
-            return isFirst && !player.isPassenger() && Compat.sendRotation(player);
+            if (!isFirst || player.isPassenger() || !Compat.sendRotation(player)) {
+                untoldAt = GameThread.ticks();
+            }
+            return null;
         });
-        if (!isTold) {
-            // the client tells the server in its next tick
-            GameThread.awaitTicks(1);
-        }
         return Map.of();
     }
 
@@ -365,13 +420,16 @@ public final class Keys {
         releaseInWorld(keys.isEmpty() ? List.copyOf(HELD) : keys);
         if (keys.isEmpty()) {
             // the ones that java.execute has pressed too
+            Stream.of(options().keyMappings).filter(KeyMapping::isDown).forEach(Keys::markChanged);
             KeyMapping.releaseAll();
         }
     }
 
     private static void releaseInWorld(List<KeyMapping> keys) {
         for (KeyMapping key : keys) {
-            HELD.remove(key);
+            if (HELD.remove(key) | key.isDown()) {
+                markChanged(key);
+            }
             key.setDown(false);
             if (key.isDown()) {
                 // the option to toggle it instead of holding it is on

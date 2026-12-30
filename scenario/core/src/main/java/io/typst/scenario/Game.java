@@ -52,6 +52,8 @@ final class Game {
 
     // to all the games
     private static final AtomicLong CALLS = new AtomicLong();
+    // the ones that don't look at what the players have done
+    private static final Set<String> BLIND_METHODS = Set.of("sync", "status", "keys", "look", "ticks.wait");
 
     // the only place where a game may be, so the token isn't sent anywhere else
     private static final Set<String> LOOPBACK_HOSTS = Set.of("127.0.0.1", "localhost", "[::1]");
@@ -134,6 +136,9 @@ final class Game {
      * @throws ScenarioException if the game doesn't answer, or answers with an error
      */
     JsonObject call(String method, JsonObject params) {
+        if (!BLIND_METHODS.contains(method)) {
+            Games.settlePlayers();
+        }
         CALLS.incrementAndGet();
         if (address == null) {
             address = findAddress();

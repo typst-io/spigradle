@@ -36,7 +36,7 @@ abstract class ConnectionMixin {
 
     @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V", at = @At("HEAD"))
     private void scenario$sent(Packet<?> packet, ChannelFutureListener listener, boolean flush, CallbackInfo info) {
-        PacketLimit.onSent();
+        PacketLimit.onSent(packet);
         Packets.observe(packet);
     }
 }

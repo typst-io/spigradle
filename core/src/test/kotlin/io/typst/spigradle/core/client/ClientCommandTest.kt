@@ -53,6 +53,16 @@ class ClientCommandTest {
     }
 
     @Test
+    fun `only a client that nobody sees is limited to the fast compiler`() {
+        val launch = ClientLaunch("Main", listOf("a.jar"), listOf("mod.jar"), emptyList(), "assets", "26")
+        val limits = listOf(true, false).map { hidden ->
+            ClientCommand.createArgs(launch, "26.1.2", dir, null, emptyList(), hidden).count { "TieredStopAtLevel" in it }
+        }
+
+        assertEquals(listOf(1, 0), limits)
+    }
+
+    @Test
     fun `first account of DevAuth is selected unless the user selected one`() {
         val config = dir.resolve("config.toml")
         val initial = listOf("-Ddevauth.enabled=true", "-Ddevauth.account=main")

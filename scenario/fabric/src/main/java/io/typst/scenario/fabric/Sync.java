@@ -18,17 +18,22 @@ package io.typst.scenario.fabric;
 
 import io.typst.scenario.bridge.Params;
 import io.typst.scenario.bridge.RpcException;
+import io.typst.scenario.bridge.RpcHandler;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.common.custom.DiscardedPayload;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.resources.Identifier;
 
-import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.Queue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -45,57 +50,135 @@ public final class Sync {
     private static final int TIMEOUT_SECONDS = 10;
     private static final int POLL_MS = 100;
 
-    // both are only used on the main thread, and are answered in their order
-    private static final Queue<CompletableFuture<Void>> MARKERS = new ArrayDeque<>();
-    private static final Queue<CompletableFuture<Void>> STATISTICS = new ArrayDeque<>();
+    // what to do when they are answered, which is in their order
+    private static final Queue<Runnable> MARKERS = new ConcurrentLinkedQueue<>();
+    private static final Queue<Runnable> STATISTICS = new ConcurrentLinkedQueue<>();
     private static ClientPacketListener lastConnection;
+    private static final ThreadLocal<Params> DUE = new ThreadLocal<>();
 
     private Sync() {
     }
 
     static Object handle(Params params) throws Exception {
-        // it comes after each action, so a loop of them is slowed down here
-        PacketLimit.await();
-        // twice: the first answer can overtake a command
-        for (int left = params.getBoolean("plugin", true) ? 1 : 2; left > 0; left--) {
-            await(params.getBoolean("plugin", true));
-        }
+        await(params, null);
         return Map.of();
     }
 
-    private static void await(boolean hasPlugin) throws Exception {
-        CompletableFuture<Void> answer = new CompletableFuture<>();
-        ClientPacketListener connection = GameThread.call(() -> {
-            ClientPacketListener current = ScenarioMod.player().connection;
-            if (current != lastConnection) {
-                MARKERS.clear();
-                STATISTICS.clear();
-                lastConnection = current;
+    /**
+     * Handles a request with the syncs that it asks for. The one before it is done together with its first
+     * {@link GameThread#call}: the main thread may be about to draw a frame, and a call of its own would have to wait for the end
+     * of it.
+     */
+    static RpcHandler around(RpcHandler handler) {
+        return params -> {
+            if (params.getBoolean("syncBefore", false)) {
+                DUE.set(params);
             }
-            if (hasPlugin) {
-                MARKERS.add(answer);
-                current.send(new ServerboundCustomPayloadPacket(new DiscardedPayload(CHANNEL)));
-            } else {
-                STATISTICS.add(answer);
-                current.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.REQUEST_STATS));
-            }
-            return current;
-        });
-        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
-        while (true) {
+            Object result;
             try {
-                answer.get(POLL_MS, TimeUnit.MILLISECONDS);
-                return;
-            } catch (TimeoutException e) {
-                if (!connection.getConnection().isConnected()) {
-                    throw new RpcException("The player isn't in a world");
-                }
-                if (System.nanoTime() - end >= 0) {
-                    throw new RpcException("The server didn't answer the client for " + TIMEOUT_SECONDS
-                            + " seconds. Its main thread may be blocked: see its log");
+                result = handler.handle(params);
+            } finally {
+                DUE.remove();
+            }
+            if (params.getBoolean("syncAfter", false)) {
+                try {
+                    await(params, null);
+                } catch (RpcException e) {
+                    if (Minecraft.getInstance().player != null) {
+                        throw e;
+                    }
+                    // it has made the player leave, which the next request tells
                 }
             }
+            return result;
+        };
+    }
+
+    /**
+     * For a handler that doesn't need the main thread by itself.
+     */
+    static RpcHandler before(RpcHandler handler) {
+        return params -> {
+            Params due = takeDue();
+            if (due != null) {
+                await(due, null);
+            }
+            return handler.handle(params);
+        };
+    }
+
+    /**
+     * The params of the request that this thread handles if a sync has to come before the next call on the main thread. It's
+     * only told once.
+     */
+    static Params takeDue() {
+        Params due = DUE.get();
+        DUE.remove();
+        return due;
+    }
+
+    /**
+     * @param task runs on the main thread in the same turn in which the answer of the server is handled, or null
+     */
+    static <T> T await(Params params, Callable<T> task) throws Exception {
+        // it comes after each action, so a loop of them is slowed down here
+        PacketLimit.await();
+        while (Keys.isUntold()) {
+            // the marker would overtake the keys
+            GameThread.awaitTicks(1);
         }
+        if (params.getBoolean("plugin", true)) {
+            return await(MARKERS, new ServerboundCustomPayloadPacket(new DiscardedPayload(CHANNEL)), task);
+        }
+        // twice: the first answer can overtake a command
+        await(STATISTICS, new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.REQUEST_STATS), null);
+        return await(STATISTICS, new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.REQUEST_STATS), task);
+    }
+
+    private static <T> T await(Queue<Runnable> waiting, Packet<?> marker, Callable<T> task) throws Exception {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        // not in the middle of a packet: the task may open a screen, which draws a frame
+        Runnable onAnswer = task == null ? () -> result.complete(null)
+                : () -> Minecraft.getInstance().schedule(() -> GameThread.complete(result, task));
+        ClientPacketListener connection = send(waiting, marker, onAnswer);
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
+        try {
+            while (true) {
+                try {
+                    return result.get(POLL_MS, TimeUnit.MILLISECONDS);
+                } catch (ExecutionException e) {
+                    throw e.getCause() instanceof Exception cause ? cause : e;
+                } catch (TimeoutException e) {
+                    if (!connection.getConnection().isConnected()) {
+                        throw new RpcException("The player isn't in a world");
+                    }
+                    if (System.nanoTime() - end >= 0) {
+                        throw new RpcException("The server didn't answer the client for " + TIMEOUT_SECONDS
+                                + " seconds. Its main thread may be blocked: see its log");
+                    }
+                }
+            }
+        } finally {
+            result.cancel(false);
+            GameThread.onCalled();
+        }
+    }
+
+    /**
+     * Sends the marker on the thread of the caller: what the player did before was sent when its call has returned.
+     */
+    private static synchronized ClientPacketListener send(Queue<Runnable> waiting, Packet<?> marker, Runnable onAnswer)
+            throws RpcException {
+        ClientPacketListener connection = ScenarioMod.player().connection;
+        if (connection != lastConnection) {
+            MARKERS.clear();
+            STATISTICS.clear();
+            lastConnection = connection;
+        }
+        GameThread.onCalled();
+        waiting.add(onAnswer);
+        connection.send(marker);
+        return connection;
     }
 
     /**
@@ -113,10 +196,10 @@ public final class Sync {
         complete(STATISTICS);
     }
 
-    private static void complete(Queue<CompletableFuture<Void>> waiting) {
-        CompletableFuture<Void> answer = waiting.poll();
-        if (answer != null) {
-            answer.complete(null);
+    private static void complete(Queue<Runnable> waiting) {
+        Runnable onAnswer = waiting.poll();
+        if (onAnswer != null) {
+            onAnswer.run();
         }
     }
 }
