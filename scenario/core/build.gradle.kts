@@ -19,9 +19,12 @@ java {
 
 // generates the skill
 val skill = sourceSets.create("skill")
+// the command. An older Java has to be able to run it, to tell that a newer one is needed
+val launcher = sourceSets.create("launcher")
 
 dependencies {
     implementation("com.google.code.gson:gson:2.11.0")
+    compileOnly(launcher.output)
     testImplementation(project(":scenario-bridge"))
     testImplementation(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)
@@ -50,10 +53,27 @@ sourceSets.main {
 }
 
 tasks {
+    // see Javac
+    val exportCompiler = "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"
+    compileJava {
+        options.compilerArgs.add(exportCompiler)
+    }
+
+    named<JavaCompile>("compileLauncherJava") {
+        options.release = 17
+        // each lambda, and each text that is put together, would take Java some milliseconds more to start
+        options.compilerArgs.add("-XDstringConcat=inline")
+    }
+
+    jar {
+        from(launcher.output)
+    }
+
     // sdk.jar in the projects
     shadowJar {
+        from(launcher.output)
         archiveClassifier = "all"
-        manifest.attributes("Main-Class" to "io.typst.scenario.Main", "Implementation-Version" to version.toString())
+        manifest.attributes("Main-Class" to "io.typst.scenario.Launcher", "Implementation-Version" to version.toString())
     }
 
     assemble {
@@ -62,6 +82,7 @@ tasks {
 
     test {
         useJUnitPlatform()
+        jvmArgs(exportCompiler)
         dependsOn(shadowJar)
         systemProperty("scenario-core.jar", shadowJar.get().archiveFile.get().asFile.path)
     }

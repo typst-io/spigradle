@@ -18,8 +18,13 @@ package io.typst.scenario.fabric;
 
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -45,6 +50,23 @@ class ScreenshotsTest {
         image.setRGB(0, 0, 2, 2, new int[]{0xFF0000, 0x000000, 0x000000, 0xFF0000}, 0, 2);
 
         assertEquals(0x7F, new java.awt.Color(Screenshots.scaleDown(image, 1).getRGB(0, 0)).getRed(), 1);
+    }
+
+    @Test
+    void anyProgramCanReadThePicture() throws IOException {
+        BufferedImage image = new BufferedImage(31, 17, BufferedImage.TYPE_INT_RGB);
+        Random random = new Random(1);
+        for (int y = 0; y < 17; y++) {
+            for (int x = 0; x < 31; x++) {
+                // half of it is noise, which can't be compressed
+                image.setRGB(x, y, y < 8 ? random.nextInt(0x1000000) : 0x123456);
+            }
+        }
+
+        BufferedImage read = ImageIO.read(new ByteArrayInputStream(Screenshots.toPng(image)));
+
+        assertSize(31, 17, read);
+        assertArrayEquals(image.getRGB(0, 0, 31, 17, null, 0, 31), read.getRGB(0, 0, 31, 17, null, 0, 31));
     }
 
     private static BufferedImage scale(int width, int height, int maxSize) {

@@ -23,6 +23,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.event.Event;
 import org.bukkit.event.server.ServerCommandEvent;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -33,6 +34,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -40,6 +42,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -52,17 +55,30 @@ public final class ScenarioPlugin extends JavaPlugin {
     private static final int MAX_OUTPUT_MS = 300;
     private static final int QUIET_MS = 100;
     private static final int POLL_MS = 10;
+    private static final int MAX_TICK_MS = 1000;
     private static final int MAX_WAIT_MINUTES = 10;
+    // the compiler is about as fast then as it gets
+    private static final int WARM_UPS = 20;
+    static final String TYPICAL_CODE = """
+            var player = Bukkit.getPlayerExact("Player");
+            player.getInventory().addItem(new ItemStack(Material.STONE, 3));
+            wait(1);
+            return player.getInventory().contains(Material.STONE) ? player.getLocation().toVector() : null;
+            """;
     private static final Pattern MINECRAFT_VERSION = Pattern.compile("\\(MC: ([^)]+)\\)");
 
     private ServerClasses classes;
     private SnippetCompiler compiler;
     private SnippetRunner snippets;
     private EventWatcher events;
+    private TickWork work;
+    private final OtherThreads threads = new OtherThreads();
     // null if this server has none: its next tick runs the tasks then
     private Executor mainThread;
     private BridgeServer server;
     private volatile boolean isReady;
+    // the compiler only does one thing at a time
+    private volatile boolean isCodeSent;
 
     @Override
     public void onEnable() {
@@ -80,7 +96,7 @@ public final class ScenarioPlugin extends JavaPlugin {
         snippets = new SnippetRunner(classes, compiler,
                 (task, ticks) -> getServer().getScheduler().runTaskLater(this, task, ticks), this::runNow, getLogger());
         getServer().getPluginManager().registerEvents(new KickGuard(), this);
-        SyncMarker.register(this);
+        work = SyncMarker.register(this);
         // in the working directory, like the logs
         Path discovery = Path.of(BridgeServer.FILE_NAME).toAbsolutePath();
         try {
@@ -114,7 +130,41 @@ public final class ScenarioPlugin extends JavaPlugin {
         getLogger().warning("Who can read " + discovery + " can run any code on this server. "
                 + "Never use this plugin on a public server.");
         // the first tick comes after all the plugins are enabled
-        getServer().getScheduler().runTask(this, () -> isReady = true);
+        getServer().getScheduler().runTask(this, () -> {
+            isReady = true;
+            String plugin = findTestedPlugin();
+            Thread warmUp = new Thread(() -> warmUpCompiler(plugin), "scenario-warm-up");
+            warmUp.setDaemon(true);
+            warmUp.start();
+        });
+    }
+
+    /**
+     * The first code of a scenario would take a second otherwise, since Java has just started. Meanwhile, the player joins.
+     *
+     * @param plugin the one whose classes the scenarios prefer, or null
+     */
+    private void warmUpCompiler(String plugin) {
+        try {
+            for (int i = 0; i < WARM_UPS && !isCodeSent && isEnabled(); i++) {
+                // it remembers the same code
+                compiler.compile(TYPICAL_CODE + "// " + i, plugin);
+            }
+        } catch (RpcException | RuntimeException e) {
+            // the server stops already, or a scenario will tell
+            getLogger().log(Level.FINE, "Couldn't warm up the compiler", e);
+        }
+    }
+
+    /**
+     * It's only a guess, so the first code takes longer if it's wrong.
+     *
+     * @return null if there are several, or none
+     */
+    private String findTestedPlugin() {
+        List<Plugin> others = Arrays.stream(getServer().getPluginManager().getPlugins())
+                .filter(plugin -> plugin != this && plugin.isEnabled()).toList();
+        return others.size() == 1 ? others.getFirst().getName() : null;
     }
 
     @Override
@@ -185,6 +235,9 @@ public final class ScenarioPlugin extends JavaPlugin {
     private Object runCommand(Params params) throws Exception {
         String command = params.getString("command").strip().replaceFirst("^/", "");
         try (LogCollector log = LogCollector.start(classes::describe)) {
+            AtomicBoolean isTickNeeded = new AtomicBoolean();
+            Set<Integer> tasks = work.tasks();
+            OtherThreads.Moment moment = threads.look();
             boolean success = onMainThread(TIMEOUT_MS, () -> {
                 try {
                     // dispatchCommand() doesn't fire it, but the console does, and plugins such as Skript listen to it
@@ -202,14 +255,37 @@ public final class ScenarioPlugin extends JavaPlugin {
                 } catch (RuntimeException e) {
                     log.add(classes.describe(e));
                     return false;
+                } finally {
+                    isTickNeeded.set(work.isLeftForPlugins());
                 }
             });
-            // Many plugins answer later, from another thread. This is a thread of the HTTP server, so the game goes on.
-            awaitOutput(log);
+            // this is a thread of the HTTP server, so the game goes on
+            if (isTickNeeded.get()) {
+                awaitTick();
+            }
+            // a thread that the command has woken up needs a moment to start
+            Thread.sleep(1);
+            if (!tasks.containsAll(work.tasks()) || OtherThreads.haveWorked(moment, threads.look())) {
+                // many plugins answer later, from another thread
+                awaitOutput(log);
+            }
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("success", success);
             result.put("output", log.lines());
             return result;
+        }
+    }
+
+    /**
+     * Waits for the next tick, unless the server is stopping: then none comes.
+     */
+    private void awaitTick() throws InterruptedException, ExecutionException {
+        CompletableFuture<Void> end = new CompletableFuture<>();
+        try {
+            getServer().getScheduler().runTaskLater(this, () -> end.complete(null), 1);
+            end.get(MAX_TICK_MS, TimeUnit.MILLISECONDS);
+        } catch (IllegalPluginAccessException | TimeoutException ignored) {
+            // what has been logged until now is all that it can tell
         }
     }
 
@@ -233,6 +309,7 @@ public final class ScenarioPlugin extends JavaPlugin {
     }
 
     private Object executeJava(Params params) throws Exception {
+        isCodeSent = true;
         int timeoutMs = params.getInt("timeoutMs", 10_000);
         long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
         if (!isReady) {

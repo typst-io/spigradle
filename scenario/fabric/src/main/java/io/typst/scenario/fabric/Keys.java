@@ -29,15 +29,19 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * Presses the keys and the mouse buttons of the player, whatever they are bound to: on the open screen, or in the world.
@@ -77,6 +81,16 @@ public final class Keys {
      */
     private static final Set<KeyMapping> HELD = new LinkedHashSet<>();
 
+    // from another click to a hit, which is weaker the sooner it comes, and how many of them it takes to press the button
+    private static final int TICKS_BEFORE_HIT = 5;
+    private static final int TICKS_OF_PRESS = 2;
+    /**
+     * The tick in which each key was clicked last in the world, and in which the player was turned; only used on the main
+     * thread.
+     */
+    private static final Map<KeyMapping, Long> CLICKED = new HashMap<>();
+    private static long turnedAt = -1;
+
     private Keys() {
     }
 
@@ -109,6 +123,8 @@ public final class Keys {
             return Map.of();
         } else if (mode.equals("hold")) {
             pushDown(keys, true);
+        } else if (click(keys)) {
+            return Map.of();
         } else {
             press(keys);
         }
@@ -185,6 +201,66 @@ public final class Keys {
         screen.keyReleased(event);
     }
 
+    /**
+     * Clicks the keys now, instead of in the next tick. The server can't tell the difference: it gets the same packets, and
+     * the ones of a client can come at any time.
+     *
+     * @return false if nothing was clicked, since the keys need the ticks
+     */
+    private static boolean click(List<KeyMapping> keys) throws Exception {
+        // never the same key twice in a tick: Paper ignores some of the clicks if there are too many
+        while (GameThread.call(() -> keys.stream().anyMatch(key -> CLICKED.getOrDefault(key, -1L) == GameThread.ticks()))) {
+            GameThread.awaitTicks(1);
+        }
+        long ticksLeft = GameThread.call(() -> isHit(keys) ? CLICKED.values().stream()
+                .mapToLong(it -> it + TICKS_BEFORE_HIT - TICKS_OF_PRESS - GameThread.ticks()).max().orElse(0) : 0);
+        GameThread.awaitTicks((int) ticksLeft);
+        boolean isClicked = GameThread.call(() -> {
+            LocalPlayer player = requireInWorld();
+            boolean isHit = isHit(keys);
+            keys.forEach(key -> CLICKED.put(key, GameThread.ticks() + (isHit ? TICKS_OF_PRESS : 0)));
+            if (isHit || !HELD.isEmpty() || !keys.stream().allMatch(Keys::isClick) || options().keyUse.isDown()
+                    || options().keyAttack.isDown() || player.isUsingItem()
+                    // it ends what the last click has begun, like the tick between two clicks
+                    || !Compat.pick() || !Compat.handleKeybinds()) {
+                return false;
+            }
+            keys.forEach(key -> key.clickCount++);
+            boolean isUse = keys.contains(options().keyUse);
+            options().keyUse.setDown(isUse);
+            Compat.handleKeybinds();
+            if (isUse && player.isUsingItem()) {
+                // e.g. a bow or food, which takes ticks
+                HELD.add(options().keyUse);
+            } else {
+                options().keyUse.setDown(false);
+            }
+            return true;
+        });
+        if (isClicked && GameThread.call(() -> !HELD.isEmpty() || !Compat.sendSelectedSlot())) {
+            GameThread.awaitTicks(1);
+            GameThread.call(() -> {
+                releaseInWorld(keys);
+                return null;
+            });
+            GameThread.awaitTicks(1);
+        }
+        return isClicked;
+    }
+
+    private static boolean isHit(List<KeyMapping> keys) {
+        return keys.contains(options().keyAttack) && Compat.pick() && Minecraft.getInstance().hitResult instanceof EntityHitResult;
+    }
+
+    /**
+     * Whether pressing the key does something once, unlike walking and sneaking.
+     */
+    private static boolean isClick(KeyMapping key) {
+        Options options = options();
+        return key == options.keyAttack || key == options.keyUse || key == options.keyPickItem || key == options.keyDrop
+                || key == options.keySwapOffhand || key == options.keyInventory || List.of(options.keyHotbarSlots).contains(key);
+    }
+
     private static void press(List<KeyMapping> keys) throws Exception {
         try {
             pushDown(keys, false);
@@ -238,30 +314,45 @@ public final class Keys {
 
     static Object look(Params params) throws Exception {
         JsonObject at = params.json();
-        GameThread.call(() -> {
-            requireInWorld().lookAt(EntityAnchorArgument.Anchor.EYES,
+        boolean isTold = GameThread.call(() -> {
+            LocalPlayer player = requireInWorld();
+            player.lookAt(EntityAnchorArgument.Anchor.EYES,
                     new Vec3(at.get("x").getAsDouble(), at.get("y").getAsDouble(), at.get("z").getAsDouble()));
-            return null;
+            // only once in a tick: a plugin may count how often a player moves
+            boolean isFirst = turnedAt != GameThread.ticks();
+            turnedAt = GameThread.ticks();
+            return isFirst && !player.isPassenger() && Compat.sendRotation(player);
         });
-        // the client tells the server in its next tick
-        GameThread.awaitTicks(1);
+        if (!isTold) {
+            // the client tells the server in its next tick
+            GameThread.awaitTicks(1);
+        }
         return Map.of();
     }
 
     /**
-     * Closes what is open and lets go of everything, so that nothing of a scenario is left for the next one.
+     * Closes what is open and lets go of everything, so that nothing of a scenario is left for the next one. A player who is
+     * dead respawns, but is only alive when the server has answered: who called it has to wait for that.
      */
     static Object reset(Params params) throws Exception {
-        GameThread.call(() -> {
+        AtomicBoolean isRespawning = new AtomicBoolean();
+        boolean isActing = GameThread.call(() -> {
+            LocalPlayer player = Minecraft.getInstance().player;
+            isRespawning.set(player != null && player.isDeadOrDying());
+            boolean isDown = !HELD.isEmpty() || player != null && player.isUsingItem()
+                    || Stream.of(options().keyMappings).anyMatch(KeyMapping::isDown);
             release(List.of());
             Screens.close(true);
             Mouse.reset();
             // a click on a message must not find the one of the last scenario
             ((ChatComponent) Compat.hud("chat")).clearMessages(false);
-            return null;
+            return isDown;
         });
-        GameThread.awaitTicks(1);
-        return Map.of();
+        if (isActing) {
+            // the client tells the server in its next tick
+            GameThread.awaitTicks(1);
+        }
+        return Map.of("respawned", isRespawning.get());
     }
 
     /**

@@ -20,32 +20,34 @@ import io.typst.spigradle.core.InstallLog
 import java.io.File
 import java.io.IOException
 import java.io.PrintStream
-import kotlin.system.exitProcess
 
 private const val MINIMUM_JAVA_VERSION = 25
 
 // like the verdict of a scenario that couldn't run
 private const val EXIT_ERROR = 3
 
-private val USAGE = """
-    Usage: java -jar scenario.jar <file.java> | <folder> | - | guide | stop
-      -      runs the code from the standard input
-      guide  prints how to write a scenario, with all the functions: read it first if you are an AI
-      stop   stops the server and the client, which go on running after a scenario
+// what the launcher of the SDK takes for: this process can't run it, but a new one can
+private const val DECLINED = -1
 
-    The first run downloads the games. ${Config.FILE_NAME} in the current folder is optional, and can have:
-      plugin=build/libs/Shop.jar the plugin to test, several with a comma; else the only one in build/libs or target
-      version=${Config.DEFAULT_VERSION}             the version of Minecraft
-      hidden=false               shows the window of the client
-""".trimIndent()
-
-fun main(args: Array<String>) {
+/**
+ * Called by the `Launcher` of the SDK, in a process of its own or in the one that runs several commands.
+ *
+ * @return the exit code
+ */
+fun run(args: Array<String>): Int {
     val home = File(System.getProperty("user.home"), ".scenario")
     val eula = Eula(home.resolve("eula.txt"), System.`in`, Eula.hasTerminal())
-    val command = Command(File("").absoluteFile, home.resolve("cache"), eula, System.out)
-    val exitCode = command.run(args.toList())
-    System.out.flush()
-    exitProcess(exitCode)
+    // the one that runs several can't ask the user
+    if (System.getProperty("scenario.runner") != null && !eula.isAccepted) return DECLINED
+    return Command(File("").absoluteFile, home.resolve("cache"), eula, System.out).run(args.toList())
+}
+
+/**
+ * Called by the `Runner` of the SDK, in the folder of the scenarios.
+ */
+fun watch() {
+    val games = Games(File("").absoluteFile, File(System.getProperty("user.home"), ".scenario/cache"), ConsoleLog)
+    Thread(games::watchPlugins, "plugin-watcher").apply { isDaemon = true }.start()
 }
 
 /**
@@ -60,13 +62,14 @@ internal class Command(private val folder: File, cache: File, private val eula: 
      * @return the exit code
      */
     fun run(args: List<String>): Int = try {
-        val target = args.singleOrNull()
+        val arguments = Arguments.parse(args)
+        val target = arguments.target
         when {
-            target == null || target == "--help" -> {
-                out.println(USAGE)
+            target == null || target == Arguments.HELP -> {
+                out.println(Arguments.USAGE)
                 // the way to agree before running the code from the standard input
-                if (target == null && args.isEmpty() && !eula.isAccepted) {
-                    eula.require(null)
+                if (args.isEmpty() && !eula.isAccepted) {
+                    eula.require(arguments)
                     0
                 } else if (target == null) EXIT_ERROR else 0
             }
@@ -81,7 +84,7 @@ internal class Command(private val folder: File, cache: File, private val eula: 
                 0
             }
 
-            else -> play(target)
+            else -> play(target, arguments)
         }
     } catch (e: SetupException) {
         fail(e.message.orEmpty())
@@ -101,19 +104,18 @@ internal class Command(private val folder: File, cache: File, private val eula: 
         return EXIT_ERROR
     }
 
-    private fun play(target: String): Int {
+    private fun play(target: String, arguments: Arguments): Int {
         // before the games start, which takes a while
         requireJava()
         if (target != "-" && !folder.resolve(target).exists()) {
-            throw SetupException("There is no file or folder ${folder.resolve(target)}\n\n$USAGE")
+            throw SetupException("There is no file or folder ${folder.resolve(target)}\n\n${Arguments.USAGE}")
         }
-        val config = Config.read(folder)
-        val plugins = TestedPlugin.find(folder, config)
-        eula.require(target)
+        val plugins = TestedPlugin.find(folder, arguments)
+        eula.require(arguments)
         ConsoleLog.progress(describe(plugins))
         return games.exclusively {
-            games.start(config, plugins)
-            runScenario(target, plugins)
+            games.start(arguments, plugins)
+            runScenario(target, plugins).also { games.prepareNext(arguments) }
         }
     }
 
@@ -135,17 +137,13 @@ internal class Command(private val folder: File, cache: File, private val eula: 
         }
     }
 
-    /**
-     * Runs it in a JVM of its own, like the SDK does with each file of a folder: these get the same options then.
-     */
     private fun runScenario(target: String, plugins: List<TestedPlugin>): Int {
-        val command = listOfNotNull(
-            Games.java(), "-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC",
-            "-Dscenario.server=${games.serverDir}", "-Dscenario.clients=${games.clientDir}",
-            plugins.singleOrNull()?.let { "-Dscenario.plugin=${it.name}" },
-            "-cp", System.getProperty("java.class.path"), "io.typst.scenario.Main", target,
-        )
-        return ProcessBuilder(command).directory(folder).inheritIO().start().waitFor()
+        System.setProperty("scenario.server", games.serverDir.path)
+        System.setProperty("scenario.clients", games.clientDir.path)
+        plugins.singleOrNull()?.let { System.setProperty("scenario.plugin", it.name) }
+        // it's in the same jar, but needs a newer Java than this module
+        val sdk = Class.forName("io.typst.scenario.Main").getMethod("run", Array<String>::class.java)
+        return sdk.invoke(null, arrayOf(target)) as Int
     }
 }
 

@@ -33,7 +33,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
 
 /**
@@ -46,8 +49,13 @@ final class Games {
 
     // how soon a wait ends after the player was lost; the client answers between two frames
     static final long LOOK_MILLIS = 250;
+    // how long a respawned player may see the loading screen, and how often to look
+    private static final long LOADING_SECONDS = 10;
+    private static final long LOADING_LOOK_MILLIS = 10;
 
     private static Games current;
+    // the directories of the ones that this process has found, for the next scenarios
+    private static final Set<Path> FOUND = ConcurrentHashMap.newKeySet();
 
     private final Game server;
     private final Map<String, Client> clients = new LinkedHashMap<>();
@@ -69,19 +77,24 @@ final class Games {
 
     private Games(Path serverDirectory, List<Path> clientDirectories) {
         server = new Game("server", serverDirectory);
-        boolean hasPlugin = server.isRunning();
-        if (hasPlugin) {
-            lock(server);
-            stopWatching(server, "events.unwatch");
-        }
-        for (Path directory : clientDirectories) {
-            Game game = new Game("client", directory);
-            if (game.isRunning()) {
-                clientGames.add(game);
-                lock(game);
-                Client client = prepare(game, hasPlugin);
-                clients.put(client.name(), client);
+        try {
+            boolean hasPlugin = server.isRunning();
+            if (hasPlugin) {
+                lock(server);
+                stopWatching(server, "events.unwatch");
             }
+            for (Path directory : clientDirectories) {
+                Game game = new Game("client", directory);
+                if (game.isRunning()) {
+                    clientGames.add(game);
+                    lock(game);
+                    Client client = prepare(game, hasPlugin);
+                    clients.put(client.name(), client);
+                }
+            }
+        } catch (Throwable e) {
+            unlock();
+            throw e;
         }
     }
 
@@ -91,10 +104,30 @@ final class Games {
      */
     static synchronized Games current() {
         if (current == null) {
-            current = new Games(Path.of(System.getProperty("scenario.server", DEBUG.resolve("paper").toString())),
-                    clientDirectories());
+            current = new Games(serverDirectory(), clientDirectories());
         }
         return current;
+    }
+
+    /**
+     * Lets other scenarios play in the games.
+     */
+    static synchronized void leave() {
+        if (current != null) {
+            current.unlock();
+            current = null;
+        }
+    }
+
+    /**
+     * The directories of the games that the scenarios of this process have played in.
+     */
+    static Set<Path> found() {
+        return FOUND;
+    }
+
+    private static Path serverDirectory() {
+        return Path.of(System.getProperty("scenario.server", DEBUG.resolve("paper").toString()));
     }
 
     /**
@@ -132,9 +165,10 @@ final class Games {
     }
 
     /**
-     * Two scenarios at once would click in the menus of each other. The lock ends with this process, however it ends.
+     * Two scenarios at once would click in the menus of each other. The lock also ends with this process, however it ends.
      */
     private void lock(Game game) {
+        FOUND.add(game.directory().toAbsolutePath());
         Path file = game.directory().resolve("scenario.lock");
         try {
             FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
@@ -158,17 +192,54 @@ final class Games {
         }
     }
 
+    private void unlock() {
+        for (FileLock lock : locks) {
+            try {
+                // the lock ends with it
+                lock.acquiredBy().close();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+    }
+
     /**
-     * Closes what the last scenario has left open, and lets go of the keys.
+     * Closes what the last scenario has left open, lets go of the keys, and waits for a dead player to be alive.
      */
     private static Client prepare(Game game, boolean hasPlugin) {
         stopWatching(game, "packets.unwatch");
         JsonObject status = game.call("status", new JsonObject());
         if (status.get("inWorld").getAsBoolean()) {
-            game.call("reset", new JsonObject());
-            status = game.call("status", new JsonObject());
+            JsonObject reset = game.call("reset", new JsonObject());
+            boolean isRespawning = reset.has("respawned") && reset.get("respawned").getAsBoolean();
+            // what came of it isn't of the new scenario
+            status = isRespawning ? awaitRespawn(game, hasPlugin) : game.call("status", new JsonObject());
         }
         return new Client(game, status.get("username").getAsString(), status.get("chatCursor").getAsLong(), hasPlugin);
+    }
+
+    /**
+     * Waits until the player is alive, and sees the world instead of the loading screen.
+     *
+     * @return the status then
+     */
+    private static JsonObject awaitRespawn(Game game, boolean hasPlugin) {
+        JsonObject params = new JsonObject();
+        params.addProperty("plugin", hasPlugin);
+        game.call("sync", params);
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(LOADING_SECONDS);
+        JsonObject status = game.call("status", new JsonObject());
+        // the scenario tells what is open if it never closes
+        while (isLoading(status) && System.nanoTime() - end < 0) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(LOADING_LOOK_MILLIS));
+            status = game.call("status", new JsonObject());
+        }
+        return status;
+    }
+
+    private static boolean isLoading(JsonObject status) {
+        return status.has("screen") && status.get("screen") instanceof JsonObject screen
+                && screen.get("type").getAsString().equals("LevelLoadingScreen");
     }
 
     /**

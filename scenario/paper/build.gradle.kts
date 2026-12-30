@@ -52,6 +52,8 @@ tasks {
 
     test {
         useJUnitPlatform()
+        // see Javac of scenario-bridge
+        jvmArgs("--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED")
     }
 }
 

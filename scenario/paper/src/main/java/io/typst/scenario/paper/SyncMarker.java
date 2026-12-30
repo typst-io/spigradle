@@ -34,8 +34,8 @@ import java.util.logging.Level;
 /**
  * Answers the markers of the mod, which tell it that everything before them is done. See {@code Sync} in scenario-fabric.
  *
- * <p>A marker goes the way of what came before it: the commands wait in the queue of the main thread, the changes of menus
- * and of the player are sent within the tick, and another thread handles the chat.
+ * <p>A marker goes the way of what came before it: the commands wait in the queue of the main thread, and another thread
+ * handles the chat. Then it's answered at once, unless there is something left for the next tick: see {@link TickWork}.
  */
 final class SyncMarker {
     private static final String CHANNEL = "scenario:sync";
@@ -48,6 +48,12 @@ final class SyncMarker {
     private final Method countTasks;
     // to be answered at the end of the tick
     private final Queue<Player> waiting = new ConcurrentLinkedQueue<>();
+    private final Listener tickListener = new Listener() {
+    };
+    private final TickWork work;
+    private final OtherThreads threads = new OtherThreads();
+    // at the end of the last tick, or at the last answer
+    private OtherThreads.Moment lastMoment = threads.look();
 
     private SyncMarker(Plugin plugin) {
         this.plugin = plugin;
@@ -73,20 +79,44 @@ final class SyncMarker {
         wrap = wrapRunnable;
         schedule = scheduleTask;
         countTasks = count;
+        work = new TickWork(plugin, tickListener);
     }
 
-    static void register(Plugin plugin) {
+    /**
+     * @return what it knows about the next tick
+     */
+    static TickWork register(Plugin plugin) {
         SyncMarker marker = new SyncMarker(plugin);
         plugin.getServer().getMessenger().registerOutgoingPluginChannel(plugin, CHANNEL);
         boolean isPaper = marker.registerTickEnd();
         plugin.getServer().getMessenger().registerIncomingPluginChannel(plugin, CHANNEL, (channel, player, message) -> {
             if (isPaper) {
-                marker.afterCommands(() -> marker.waiting.add(player));
+                marker.afterCommands(() -> marker.settle(player));
             } else {
                 // 1 is the same tick as 0, which hasn't sent its changes yet
                 plugin.getServer().getScheduler().runTaskLater(plugin, () -> marker.answer(player), 2);
             }
         });
+        return marker.work;
+    }
+
+    /**
+     * Answers now if nothing is left to happen, or at the end of the next tick.
+     */
+    private void settle(Player player) {
+        if (isChatting(player)) {
+            return;
+        }
+        // what a plugin does in another thread often ends within the tick
+        OtherThreads.Moment moment = threads.look();
+        boolean haveWorked = OtherThreads.haveWorked(lastMoment, moment);
+        // it sends the changes, which can fire an event, so it comes before the plugins
+        if (haveWorked || work.isLeftFor(player) || work.isLeftForPlugins()) {
+            waiting.add(player);
+            return;
+        }
+        lastMoment = moment;
+        answer(player);
     }
 
     /**
@@ -96,13 +126,15 @@ final class SyncMarker {
         try {
             Class<? extends Event> type = Class.forName("com.destroystokyo.paper.event.server.ServerTickEndEvent")
                     .asSubclass(Event.class);
-            plugin.getServer().getPluginManager().registerEvent(type, new Listener() {
-            }, EventPriority.MONITOR, (listener, event) -> {
+            plugin.getServer().getPluginManager().registerEvent(type, tickListener, EventPriority.MONITOR, (listener, event) -> {
                 for (int left = waiting.size(); left > 0; left--) {
                     Player player = waiting.remove();
                     if (!isChatting(player)) {
                         answer(player);
                     }
+                }
+                if (!plugin.getServer().getOnlinePlayers().isEmpty()) {
+                    lastMoment = threads.look();
                 }
             }, plugin);
             return true;
@@ -126,6 +158,21 @@ final class SyncMarker {
         task.run();
     }
 
+    /**
+     * Can be called on any thread.
+     */
+    private void onMainThread(Runnable task) {
+        if (server != null) {
+            try {
+                schedule.invoke(server, wrap.invoke(server, task));
+                return;
+            } catch (ReflectiveOperationException ignored) {
+                // the scheduler does it in the next tick
+            }
+        }
+        plugin.getServer().getScheduler().runTask(plugin, task);
+    }
+
     private void answer(Player player) {
         try {
             if (!player.getListeningPluginChannels().contains(CHANNEL)) {
@@ -140,7 +187,7 @@ final class SyncMarker {
 
     /**
      * Another thread handles the chat, for as long as the plugins take. The server keeps the messages of a player in a
-     * chain, so if there still are some, the player waits again from the end of it.
+     * chain, so if there still are some, the marker goes on from the end of it.
      */
     private boolean isChatting(Player player) {
         try {
@@ -150,7 +197,7 @@ final class SyncMarker {
             if (((CompletableFuture<?>) read(chain, "head")).isDone()) {
                 return false;
             }
-            Consumer<Object> waitAgain = ignored -> waiting.add(player);
+            Consumer<Object> waitAgain = ignored -> onMainThread(() -> settle(player));
             chain.getClass().getMethod("append", CompletableFuture.class, Consumer.class)
                     .invoke(chain, CompletableFuture.completedFuture(null), waitAgain);
             return true;

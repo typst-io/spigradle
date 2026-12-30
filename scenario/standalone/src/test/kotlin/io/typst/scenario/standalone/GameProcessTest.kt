@@ -25,6 +25,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -32,16 +33,22 @@ class GameProcessTest {
     @TempDir
     lateinit var dir: File
     private val game by lazy { GameProcess("server", dir.resolve("server")) }
+    private var sources = 0
 
     @AfterTest
     fun stop() {
         game.stop()
+        game.dropPrepared()
         GameProcess.deleteFolder(dir)
     }
 
     // it answers like a game: `ready` from the second call on, and it ends when it's told to
-    private fun start(body: String = "Thread.sleep(60_000);"): ProcessHandle {
-        val source = dir.resolve("Game.java")
+    private fun start(body: String = "Thread.sleep(60_000);"): ProcessHandle =
+        game.start(createCommand(body), mapOf("GREETING" to "world"), "a")
+
+    private fun createCommand(body: String): List<String> {
+        // the last one may not have been read yet
+        val source = dir.resolve("Game${sources++}.java")
         source.writeText(
             """
             import com.sun.net.httpserver.*;
@@ -71,7 +78,7 @@ class GameProcessTest {
             }
             """.trimIndent()
         )
-        return game.start(listOf(Games.java(isDetached = true), source.path), mapOf("GREETING" to "world"), "a")
+        return listOf(Games.java(isDetached = true), source.path)
     }
 
     @Test
@@ -100,6 +107,66 @@ class GameProcessTest {
 
         assertTrue(game.stop { it.call("command.run") })
         assertEquals("world", game.dir.resolve("saved.txt").readText())
+    }
+
+    // it waits for its arguments like the `ServerBoot`
+    private fun prepare(setup: String, body: String = "while (!Files.exists(order)) Thread.sleep(5);") {
+        val command = createCommand(
+            "Path order = Path.of(args[0]); $body System.out.println(Files.readAllLines(order)); Files.delete(order); Thread.sleep(60_000);"
+        )
+        game.prepare(setup) { command + it.path }
+    }
+
+    private fun awaitOutput(text: String) {
+        val end = System.nanoTime() + Duration.ofSeconds(30).toNanos()
+        while (text !in game.output.readText() && System.nanoTime() < end) Thread.sleep(20)
+        assertContains(game.output.readText(), text)
+    }
+
+    @Test
+    fun `prepared process becomes the game when it gets its arguments`() {
+        assertNull(game.startPrepared(listOf("--port"), "b"))
+        val old = start("System.out.println(\"old\"); Thread.sleep(60_000);")
+        awaitOutput("old")
+        prepare("1")
+        // the old one still is the game
+        assertEquals(old, game.find())
+        game.stop()
+
+        val process = game.startPrepared(listOf("--port", "이름 1"), "b")
+        assertEquals(process, game.find())
+        assertTrue(game.isStartedWith("b"))
+        awaitOutput("[--port, 이름 1]")
+        // it's used up
+        assertNull(game.startPrepared(listOf("--port"), "b"))
+        assertEquals(process, game.find())
+    }
+
+    @Test
+    fun `process is only prepared again if it would be another one`() {
+        prepare("1")
+        prepare("1", "throw new Error();")
+        assertNotNull(game.startPrepared(listOf("first"), "a"))
+        awaitOutput("[first]")
+
+        game.prepare("2", isNeeded = { false }) { throw AssertionError() }
+        prepare("2")
+        prepare("3", "while (!Files.exists(order)) Thread.sleep(5); System.out.println(\"third\");")
+        game.stop()
+        assertNotNull(game.startPrepared(listOf("now"), "a"))
+        awaitOutput("third")
+
+        prepare("4")
+        game.dropPrepared()
+        assertNull(game.startPrepared(listOf("now"), "a"))
+    }
+
+    @Test
+    fun `game can be started in another way if the prepared process has failed`() {
+        prepare("1", "System.exit(1);")
+        assertNull(game.startPrepared(listOf("now"), "b"))
+        assertNull(game.find())
+        assertEquals(start(), game.find())
     }
 
     @Test

@@ -34,15 +34,46 @@ import java.util.concurrent.locks.LockSupport;
 public final class GameThread {
     private static final int TIMEOUT_SECONDS = 10;
 
-    private static final Queue<Runnable> AFTER_FRAME = new ArrayDeque<>();
-    private static volatile CompletableFuture<Void> nextTick = new CompletableFuture<>();
+    /**
+     * Whether nobody sees the window. Some frames are still drawn, since they load the terrain.
+     */
+    public static final boolean IS_HIDDEN = Boolean.getBoolean("scenario.hidden");
+    private static final long HIDDEN_FRAME_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
+    // a call would have to wait for the end of a frame, so the next one waits while the calls keep coming, but not for longer
+    private static final long MAX_FRAME_DELAY_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
+    private static final long CALL_GAP_NANOS = TimeUnit.MILLISECONDS.toNanos(5);
+    // the next tick can come at any time
+    private static final long MAX_PARK_NANOS = TimeUnit.MILLISECONDS.toNanos(2);
+
+    // these are only used on the main thread
+    private static final Queue<FrameTask> AFTER_FRAME = new ArrayDeque<>();
+    // how many frames and ticks have begun
+    private static long frames;
+    private static long endedFrames;
+    private static long ticks;
+    private static CompletableFuture<?> urgent = CompletableFuture.completedFuture(null);
     private static long lastFrame = System.nanoTime();
+    private static boolean canSkipFrames;
+    // not in the middle of a packet or a task
+    private static boolean canHandle;
+    private static volatile long lastCall = System.nanoTime();
+
+    private static volatile CompletableFuture<Void> nextTick = new CompletableFuture<>();
+    // null before the first frame
+    private static volatile Thread mainThread;
+
+    /**
+     * @param frame the first one that has what was there when the task was added
+     */
+    private record FrameTask(long frame, Runnable task) {
+    }
 
     private GameThread() {
     }
 
     static <T> T call(Callable<T> task) throws Exception {
         CompletableFuture<T> result = new CompletableFuture<>();
+        lastCall = System.nanoTime();
         Minecraft.getInstance().execute(() -> {
             if (result.isDone()) {
                 return; // the caller has given up
@@ -57,6 +88,7 @@ public final class GameThread {
             return await(result);
         } finally {
             result.cancel(false);
+            lastCall = System.nanoTime();
         }
     }
 
@@ -80,10 +112,26 @@ public final class GameThread {
     }
 
     /**
-     * Runs {@code task} after the next frame is rendered. Has to be called on the main thread.
+     * How many ticks the client has run. Has to be called on the main thread.
+     */
+    static long ticks() {
+        return ticks;
+    }
+
+    /**
+     * Runs {@code task} after a frame that is drawn from now on, which begins at once. Has to be called on the main thread.
      */
     static void afterFrame(Runnable task) {
-        AFTER_FRAME.add(task);
+        // the pause after a frame belongs to it, but it's already drawn then
+        AFTER_FRAME.add(new FrameTask(frames + 1, task));
+    }
+
+    /**
+     * Draws one frame after the other, without a pause, until the future is done: some things only happen between them. Has
+     * to be called on the main thread.
+     */
+    static void hurry(CompletableFuture<?> future) {
+        urgent = future;
     }
 
     /**
@@ -101,29 +149,94 @@ public final class GameThread {
     public static void onTickEnd() {
         // without input for a minute, the game draws only 30 or 10 frames a second, and a call waits for the next one
         Minecraft.getInstance().getFramerateLimitTracker().onInputReceived();
+        ticks++;
         CompletableFuture<Void> tick = nextTick;
         nextTick = new CompletableFuture<>();
         tick.complete(null);
     }
 
     /**
-     * Handles what comes in the pause between two frames right away, instead of after it.
+     * Draws the frame of the loop of the game, in which others can handle what comes. The game also draws some in the middle
+     * of a packet or a task, e.g. of the loading screen when a player respawns: what comes next would find the old player.
+     */
+    public static void drawInLoop(Runnable frame) {
+        canHandle = true;
+        try {
+            frame.run();
+        } finally {
+            canHandle = false;
+        }
+    }
+
+    private static void handle(Runnable handleAll) {
+        canHandle = false;
+        try {
+            handleAll.run();
+        } finally {
+            canHandle = true;
+        }
+    }
+
+    /**
+     * Handles what comes in the pause between two frames right away, instead of after it. The pause ends if somebody waits
+     * for a frame, and there is none in the middle of a packet or a task.
      *
      * @param handleAll handles the packets and the tasks that have come
      */
     public static void pause(int framesPerSecond, Runnable handleAll) {
-        long nextFrame = lastFrame + TimeUnit.SECONDS.toNanos(1) / framesPerSecond;
-        for (long now = System.nanoTime(); now - nextFrame < 0; now = System.nanoTime()) {
+        long nextFrame = lastFrame + (canSkipFrames ? 0 : TimeUnit.SECONDS.toNanos(1) / framesPerSecond);
+        for (long now = System.nanoTime(); canHandle && now - nextFrame < 0 && !isFrameAwaited(); now = System.nanoTime()) {
             // a packet or a task ends it
             LockSupport.parkNanos(nextFrame - now);
-            handleAll.run();
+            handle(handleAll);
         }
         lastFrame = System.nanoTime();
     }
 
+    /**
+     * Ends a pause, on any thread.
+     */
+    public static void wakeUp() {
+        LockSupport.unpark(mainThread);
+    }
+
+    private static boolean isFrameAwaited() {
+        return !AFTER_FRAME.isEmpty() || !urgent.isDone();
+    }
+
+    /**
+     * Called instead of drawing each frame. The ticks go on as always: they come before it, 20 in a second.
+     *
+     * @param isPlaying whether the world is shown, and not still loading
+     * @return whether the frame is left out, since nobody would see it. What comes was handled meanwhile, if it could be
+     */
+    public static boolean skipFrame(boolean isPlaying, Runnable handleAll) {
+        mainThread = Thread.currentThread();
+        canSkipFrames = IS_HIDDEN && isPlaying;
+        long now = System.nanoTime();
+        boolean isDue = now - lastFrame >= HIDDEN_FRAME_NANOS && now - lastCall >= CALL_GAP_NANOS
+                || now - lastFrame >= MAX_FRAME_DELAY_NANOS;
+        if (!canSkipFrames || isDue || isFrameAwaited()) {
+            frames++;
+            return false;
+        }
+        if (canHandle) {
+            LockSupport.parkNanos(MAX_PARK_NANOS);
+            handle(handleAll);
+        }
+        return true;
+    }
+
+    /**
+     * Called after each pass of the game, also if it has left out the frame.
+     */
     public static void onFrameEnd() {
-        for (Runnable task = AFTER_FRAME.poll(); task != null; task = AFTER_FRAME.poll()) {
-            task.run();
+        if (frames != endedFrames) {
+            endedFrames = frames;
+            Screenshots.watchTerrain();
+        }
+        while (!AFTER_FRAME.isEmpty() && AFTER_FRAME.peek().frame() <= frames) {
+            AFTER_FRAME.remove().task().run();
         }
     }
 }

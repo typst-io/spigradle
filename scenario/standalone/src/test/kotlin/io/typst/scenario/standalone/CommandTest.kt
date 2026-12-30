@@ -66,6 +66,7 @@ class CommandTest {
         for (input in listOf("n\n", "\n")) {
             assertContains(run("Shop.java", input = input).second, "can't start unless you agree")
         }
+        assertContains(run("--window", "Shop.java").second, "run: echo y | java -jar scenario.jar --window Shop.java")
         assertEquals(listOf("Shop.java"), dir.list()?.toList())
     }
 
@@ -104,6 +105,7 @@ class CommandTest {
         assertContains(run("Shop.java").second, "ERROR  There is no file or folder")
         assertContains(run("--help").second, "Usage: java -jar scenario.jar")
         assertEquals(3, run("a", "b").first)
+        assertEquals(3, run("--window").first)
         assertEquals(0 to "No game is running", run("stop").let { it.first to it.second.trim() })
         assertFalse(dir.resolve(".scenario").exists())
     }

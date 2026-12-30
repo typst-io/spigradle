@@ -9,7 +9,9 @@
     "ConnectionMixin",
     "InputConstantsMixin",
     "MinecraftMixin",
-    "MouseHandlerMixin"
+    "MouseHandlerMixin",
+    "PacketProcessorMixin",
+    "RenderSectionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

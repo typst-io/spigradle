@@ -62,16 +62,16 @@ internal data class TestedPlugin(val name: String, val jar: File, val mainClass:
         private const val SUPERCLASS = "org/bukkit/plugin/java/JavaPlugin"
 
         // of Gradle and Maven
-        private val BUILD_FOLDERS = listOf("build/libs", "target")
+        val BUILD_FOLDERS = listOf("build/libs", "target")
 
         /**
-         * Finds the plugins that the user has named in the [config], or else the only one that is built in [folder].
+         * Finds the plugins that the user has named in the [arguments], or else the only one that is built in [folder].
          *
          * @return empty if none is named and none is built
          */
-        fun find(folder: File, config: Config): List<TestedPlugin> {
-            if (config.plugins.isNotEmpty()) {
-                return config.plugins.map { path ->
+        fun find(folder: File, arguments: Arguments): List<TestedPlugin> {
+            if (arguments.plugins.isNotEmpty()) {
+                return arguments.plugins.map { path ->
                     val jar = folder.resolve(path)
                     if (!jar.isFile) throw SetupException("The plugin isn't built yet, or its path is wrong: $jar")
                     read(jar) ?: throw SetupException(
@@ -88,7 +88,7 @@ internal data class TestedPlugin(val name: String, val jar: File, val mainClass:
                 val paths = candidates.map { it.jar.relativeTo(folder).invariantSeparatorsPath }
                 throw SetupException(
                     "There are several plugins to test: ${paths.joinToString(", ")}. Delete the old ones, or name the one " +
-                            "to test in ${Config.FILE_NAME}: plugin=${paths.first()}"
+                            "to test: ${arguments.copy(plugins = paths.take(1)).toCommand()}"
                 )
             }
             return candidates

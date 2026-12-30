@@ -31,6 +31,9 @@ fun createBundle(name: String): Configuration = configurations.create(name) {
 val sdk = createBundle("sdk")
 val gameJars = createBundle("gameJars")
 
+// starts the server, on its class path
+val boot = sourceSets.create("boot")
+
 dependencies {
     implementation(project(":spigradle-core"))
     implementation(libs.kotlin.stdlib)
@@ -47,9 +50,23 @@ dependencies {
 }
 
 tasks {
+    named<JavaCompile>(boot.compileJavaTaskName) {
+        // only runs with a Java that can make the cache, see ServerCache
+        javaCompiler = project.javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+    }
+
+    val bootJar = register<Jar>("bootJar") {
+        archiveBaseName = "scenario-boot"
+        from(boot.output)
+        // the same bytes each time: the cache is made anew if they change
+        isPreserveFileTimestamps = false
+        isReproducibleFileOrder = true
+    }
+
     processResources {
         into("scenario") {
             from(gameJars)
+            from(bootJar)
             // without the version: scenario/scenario-fabric.jar
             rename { it.replace(Regex("-\\d.*(?=\\.jar$)"), "") }
         }
@@ -60,7 +77,7 @@ tasks {
         from(sdk.elements.map { files -> files.map { zipTree(it) } })
         exclude("META-INF/maven/**", "META-INF/versions/9/module-info.class", "module-info.class")
         manifest.attributes(
-            "Main-Class" to "io.typst.scenario.standalone.MainKt",
+            "Main-Class" to "io.typst.scenario.Launcher",
             "Implementation-Version" to version.toString(),
         )
     }

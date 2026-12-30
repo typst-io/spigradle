@@ -43,7 +43,7 @@ forgotten. See `Journal`.
 | Method          | Parameters                    | Result                                                                                                                              |
 |-----------------|-------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
 | `status`        |                               | `ready` (it has finished starting), `version`, `minecraftVersion`, `port`, `onlineMode`, `players: [{name, world, x, y, z}]`, `plugins: [{name, version, enabled}]` |
-| `command.run`   | `command`                     | `success`, `output: [line]`: what is logged after the command, without color codes, until nothing comes for 0.1 s, or 0.3 s if there is nothing |
+| `command.run`   | `command`                     | `success`, `output: [line]`: what is logged after the command, without color codes. It answers at once unless more may come, see [Waiting](#waiting) |
 | `java.execute`  | `code`, `timeoutMs?=10000`, `id?`, `plugin?` | `value`, after the server has finished starting |
 | `java.cancel`   | `id`                          | `{}`, also if no `java.execute` with this `id` runs                                                                                 |
 | `ticks.wait`    | `ticks`                       | `{}` after so many ticks                                                                                                            |
@@ -88,13 +88,13 @@ Items are like the ones of the client, with `meta` for what else their `ItemMeta
 | `screenshot`   | `hud?=true`, `maxSize?=1280`                                                                      | `mimeType`, `data` (base64), `width`, `height`                                              |
 | `screen.read`  |                                                                                                  | `open`, `type`, `title`, `carried: item?` (by the mouse), `slots?: [{slot, inventory, ...item}]`, `widgets: [{type, text, active, value?}]` |
 | `screen.input` | `text`                                                                                           | `{}`: it replaces the text of the open sign, of the text field with the focus, or of the first one if none has it |
-| `mouse.hover`  | `slot` or `text`, `since?=0`                                                                     | `{}` when a frame with the mouse there was drawn. `slot` is `-999` for next to the menu. `text` is of a button or a text field, or of a message after `since` if no menu is open: it opens the chat |
+| `mouse.hover`  | `slot` or `text`, `since?=0`                                                                     | `{}` when the mouse is there. `slot` is `-999` for next to the menu. `text` is of a button or a text field, or of a message after `since` if no menu is open: it opens the chat |
 | `keys`         | `keys: [name]`, `mode`                                                                           | `{}`: on the open screen if there is one, otherwise in the world                             |
 | `look`         | `x`, `y`, `z`                                                                                    | `{}`                                                                                       |
-| `reset`        |                                                                                                  | `{}`: it closes what is open, except for a `question` of the server, lets go of the keys and takes the mouse away |
+| `reset`        |                                                                                                  | `respawned`: it closes what is open, except for a `question` of the server, lets go of the keys and takes the mouse away. A dead player respawns, and is alive after a `sync` |
 | `chat.send`    | `message` (a command if it starts with `/`), an error if the player is dead or has a `question` open                                                      | `cursor` from before it was sent                                                            |
 | `chat.complete`| `text`                                                                                           | `suggestions: [text]`: what the tab key suggests after it                                  |
-| `sync`         | `plugin?=true`                                                                                   | `{}` when the server has handled what the player did, and the client has got what came of it. `plugin` is whether the server has `scenario-paper` |
+| `sync`         | `plugin?=true`                                                                                   | `{}` when the server has handled what the player did, and the client has got what came of it, see [Waiting](#waiting). `plugin` is whether the server has `scenario-paper` |
 | `chat.read`    | `since?=0`, `limit?=50`                                                                          | `cursor`, `messages: [{seq, time, kind, text}]`                                  |
 | `player.state` |                                                                                                  | `x`, `y`, `z`, `yaw`, `pitch`, `dimension`, `gameMode`, `health`, `food`, `selectedSlot`, `inventory: [{slot, inventory, ...item}]`, `target`, `sidebar: {title, lines}`, `bossBars: [{name, progress}]`, `tabHeader`, `tabFooter` |
 | `java.execute` | `code`                                                                                           | `value`, only while the player is in a world                                               |
@@ -128,6 +128,24 @@ Items are like the ones of the client, with `meta` for what else their `ItemMeta
 - `escape` closes the open screen, if there is one: it sends the text of a sign, and respawns on the death screen.
 - `target` is what the crosshair is at: `{block, x, y, z, face}` or `{entity, name, x, y, z}`, or null.
 
+## Waiting
+
+The games run 20 ticks a second, as always. But most of what a player or a command does is done between two ticks, so nothing
+waits for a tick that has nothing to do for it. What can't be found out counts as something to do, e.g. in another version of
+the server.
+
+- `sync` is answered at once, or at the end of the tick if the next tick runs something of a plugin or a data pack (a task that
+  is due, a timer, a listener of an event of the ticks), changes the world (a block was changed), or tells the player
+  something that can't be told before, or if another thread has worked since the last tick. See `TickWork` and `OtherThreads`
+  in `scenario-paper`.
+- `command.run` waits for the next tick for the same reasons. If a task is left then, or another thread has worked, it goes on
+  until nothing is logged for 0.1 s, or for 0.3 s if there is no output. It doesn't notice a thread that only looks for work now
+  and then.
+- `keys` clicks in the world at once, but the same key only once in a tick, and it hits an entity only 5 ticks after the last click: a
+  hit is weaker the sooner it comes. What takes time, such as walking, sneaking, digging and eating, takes the ticks that it needs.
+- A hidden client draws 20 frames a second, and fewer while calls keep coming. A `screenshot` draws its own.
+- Paper disconnects a player who sends more than 500 packets a second for 7 seconds, so `sync` waits if there are too many.
+
 ## With Spigradle
 
 Spigradle contains the three jars. `setupScenario` installs the SDK with its skill and the plugin, and `runClient` puts the mod
@@ -137,6 +155,7 @@ into the client and hides its window with `--hidden`. Everything except the skil
 |---------------------------------------------------|-----------------|-----------------------------------------|
 | `scenario/sdk.jar`                                | `setupScenario` | `scenario-core` with what it needs      |
 | `scenario/options`, `scenario/sdk.aot`            | `setupScenario` | The options of the JVM, and its cache   |
+| `scenario/runner*`                                | A scenario      | The process that runs the next ones, see [scenario-core](../core/README.md#the-runner) |
 | `spigradle-debug/paper/plugins/scenario-paper.jar` | `setupScenario` | `scenario-paper`                        |
 | `spigradle-debug/mods/scenario-fabric.jar`        | `runClient`     | `scenario-fabric`                       |
 | `spigradle-debug/paper/`                          |                 | Where the server runs                   |

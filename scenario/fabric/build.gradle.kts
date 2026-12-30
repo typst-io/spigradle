@@ -71,6 +71,8 @@ tasks {
 
     test {
         useJUnitPlatform()
+        // see Javac of scenario-bridge
+        jvmArgs("--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED")
         // the names that the skill teaches have to exist
         val names = file("../core/src/skill/names/26.1.md")
         inputs.file(names).withPathSensitivity(PathSensitivity.NONE)

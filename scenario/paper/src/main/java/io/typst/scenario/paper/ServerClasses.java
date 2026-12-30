@@ -28,14 +28,18 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.WeakHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.stream.Stream;
 
 /**
  * The classes of the server and of its plugins.
@@ -48,6 +52,7 @@ record ServerClasses(ClassLoader server, Supplier<List<URLClassLoader>> plugins,
                      Function<String, List<URLClassLoader>> byName) {
     private static final int MAX_FRAMES = 6;
     private static final int MAX_CAUSES = 4;
+    private static final Map<ClassLoader, List<File>> SERVER_FILES = Collections.synchronizedMap(new WeakHashMap<>());
 
     ServerClasses(ClassLoader server, Supplier<List<URLClassLoader>> plugins) {
         this(server, plugins, name -> List.of());
@@ -94,19 +99,31 @@ record ServerClasses(ClassLoader server, Supplier<List<URLClassLoader>> plugins,
     }
 
     List<File> classpath() {
+        Set<File> files = new LinkedHashSet<>(SERVER_FILES.computeIfAbsent(server, ServerClasses::filesOfServer));
+        files.addAll(pluginFiles());
+        return List.copyOf(files);
+    }
+
+    /**
+     * The jars of the plugins: the ones of the server stay the same while it runs.
+     */
+    List<File> pluginFiles() {
+        return filesOf(plugins.get());
+    }
+
+    private static List<File> filesOfServer(ClassLoader server) {
         List<URLClassLoader> loaders = new ArrayList<>();
         for (ClassLoader loader = server; loader != null; loader = loader.getParent()) {
             if (loader instanceof URLClassLoader urls) {
                 loaders.add(urls);
             }
         }
+        return loaders.isEmpty() ? Stream.of(System.getProperty("java.class.path").split(File.pathSeparator)).map(File::new).toList()
+                : filesOf(loaders);
+    }
+
+    private static List<File> filesOf(List<URLClassLoader> loaders) {
         Set<File> files = new LinkedHashSet<>();
-        if (loaders.isEmpty()) {
-            for (String path : System.getProperty("java.class.path").split(File.pathSeparator)) {
-                files.add(new File(path));
-            }
-        }
-        loaders.addAll(plugins.get());
         for (URLClassLoader loader : loaders) {
             for (URL url : loader.getURLs()) {
                 try {

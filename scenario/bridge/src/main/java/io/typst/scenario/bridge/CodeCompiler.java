@@ -21,19 +21,14 @@ import com.sun.source.util.JavacTask;
 import javax.lang.model.SourceVersion;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
-import javax.tools.FileObject;
-import javax.tools.ForwardingJavaFileManager;
 import javax.tools.JavaCompiler;
-import javax.tools.JavaFileManager;
 import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.net.URI;
@@ -49,7 +44,6 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
@@ -67,6 +61,12 @@ public final class CodeCompiler implements AutoCloseable {
         ClassLoader parent();
 
         List<File> classpath();
+
+        /**
+         * The ones of the {@link #classpath} that can be replaced while the game runs, e.g. by a new build of a plugin.
+         * Looking at all of them would take longer than to run most codes.
+         */
+        List<File> replaceable();
 
         /**
          * Finds a class that the {@link #parent} doesn't have.
@@ -94,6 +94,12 @@ public final class CodeCompiler implements AutoCloseable {
     public record Api(String packageName, List<String> notImported, Map<String, String> preferred) {
     }
 
+    /**
+     * @param changedAt when the ones that can be replaced were written
+     */
+    private record Jars(List<File> classpath, Map<File, Long> changedAt) {
+    }
+
     private static final String CLASS_NAME = "Snippet";
     private static final int MAX_CACHED = 200;
     private static final Pattern NAME = Pattern.compile("[A-Z]\\w*+");
@@ -108,7 +114,8 @@ public final class CodeCompiler implements AutoCloseable {
     private final Rewriter rewriter;
     // opening all the jars takes a second, so they stay open until one of them changes
     private StandardJavaFileManager files;
-    private Map<File, Long> openedJars;
+    private Javac javac;
+    private Jars openedJars;
     private boolean isClosed;
     // the packages of the API that have a class with the simple name, in this version of the game
     private Map<String, SortedSet<String>> packagesByName = Map.of();
@@ -218,8 +225,9 @@ public final class CodeCompiler implements AutoCloseable {
     public Class<? extends Callable<?>> compile(String code) throws RpcException {
         // Both ask the plugin manager, which Spigot locks while it disables the plugins. Holding the lock of this class
         // meanwhile would be a deadlock with close(), which is called then.
-        List<File> classpath = classes.classpath();
-        Loader loader = new Loader(classes, compile(code, classpath));
+        Jars jars = new Jars(classes.classpath(),
+                classes.replaceable().stream().distinct().collect(Collectors.toMap(jar -> jar, File::lastModified)));
+        Loader loader = new Loader(classes, compile(code, jars));
         try {
             return (Class<? extends Callable<?>>) loader.loadClass(CLASS_NAME).asSubclass(Callable.class);
         } catch (ReflectiveOperationException e) {
@@ -230,7 +238,7 @@ public final class CodeCompiler implements AutoCloseable {
     /**
      * The classes are loaded again each time, so that nothing is left in their static fields.
      */
-    private synchronized Map<String, byte[]> compile(String code, List<File> classpath) throws RpcException {
+    private synchronized Map<String, byte[]> compile(String code, Jars jars) throws RpcException {
         if (isClosed) {
             throw new RpcException("The server is stopping or reloading its plugins");
         }
@@ -239,7 +247,7 @@ public final class CodeCompiler implements AutoCloseable {
             throw new RpcException("The Java of the game has no compiler: " + System.getProperty("java.home")
                     + ". Run the game with a JDK.");
         }
-        openJars(compiler, classpath);
+        openJars(compiler, jars);
         Map<String, byte[]> compiled = cache.get(code);
         if (compiled == null) {
             compiled = compile(compiler, code);
@@ -250,7 +258,11 @@ public final class CodeCompiler implements AutoCloseable {
 
     private Map<String, byte[]> compile(JavaCompiler compiler, String code) throws RpcException {
         String end = code.stripTrailing();
-        if (hasSeveralStatements(code) && (end.endsWith(";") || end.endsWith("}"))) {
+        Matcher imports = LEADING_IMPORTS.matcher(code);
+        // it can't be an expression, and an attempt takes as long as the right one
+        String body = code.substring(imports.lookingAt() ? imports.end() : 0).stripLeading();
+        boolean isStatement = hasSeveralStatements(code) || body.startsWith("return ");
+        if (isStatement && (end.endsWith(";") || end.endsWith("}"))) {
             return compile(compiler, code, "", "");
         }
         RpcException notAnExpression;
@@ -285,40 +297,36 @@ public final class CodeCompiler implements AutoCloseable {
             throws RpcException {
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         StringWriter otherOutput = new StringWriter();
-        Map<String, ByteArrayOutputStream> compiled = new ConcurrentHashMap<>();
         String source = wrap(code, prefix, suffix);
         List<Source> sources = List.of(new Source(source));
         // the errors come again below
         source = rewriter.rewrite(source, () -> (JavacTask) compiler.getTask(
                 Writer.nullWriter(), files, diagnostic -> {
                 }, List.of("-proc:none"), null, sources));
-        boolean isCompiled = compiler.getTask(
-                otherOutput, new MemoryOutput(files, compiled), diagnostics,
-                // the messages of exceptions have the names of the variables with -g
-                List.of("-g", "-proc:none", "-nowarn"), null, List.of(new Source(source))
-        ).call();
-        if (!isCompiled) {
+        StringBuilder errors = new StringBuilder();
+        Map<String, byte[]> compiled = javac.compile(otherOutput, diagnostics, new Source(source), () -> {
             long lines = code.lines().count();
-            String errors = diagnostics.getDiagnostics().stream()
+            errors.append(diagnostics.getDiagnostics().stream()
                     .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
                     .map(error -> "line " + Math.min(error.getLineNumber(), lines) + ": "
                             + error.getMessage(Locale.ENGLISH))
-                    .collect(Collectors.joining("\n"));
+                    .collect(Collectors.joining("\n")));
+        });
+        if (compiled == null) {
             throw new RpcException("The code doesn't compile:\n" + (errors.isEmpty() ? otherOutput : errors));
         }
-        return compiled.entrySet().stream()
-                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().toByteArray()));
+        return compiled;
     }
 
-    private void openJars(JavaCompiler compiler, List<File> classpath) throws RpcException {
-        Map<File, Long> jars = classpath.stream().collect(Collectors.toMap(jar -> jar, File::lastModified));
+    private void openJars(JavaCompiler compiler, Jars jars) throws RpcException {
         if (jars.equals(openedJars)) {
             return;
         }
         closeJars();
         files = compiler.getStandardFileManager(null, Locale.ENGLISH, StandardCharsets.UTF_8);
+        javac = new Javac(compiler, files);
         try {
-            files.setLocation(StandardLocation.CLASS_PATH, classpath);
+            files.setLocation(StandardLocation.CLASS_PATH, jars.classpath);
             // or it would look for plugins of the compiler in all the jars, each time
             files.setLocation(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
             findPackages();
@@ -383,26 +391,6 @@ public final class CodeCompiler implements AutoCloseable {
         @Override
         public CharSequence getCharContent(boolean ignoreEncodingErrors) {
             return content;
-        }
-    }
-
-    private static final class MemoryOutput extends ForwardingJavaFileManager<StandardJavaFileManager> {
-        private final Map<String, ByteArrayOutputStream> compiled;
-
-        MemoryOutput(StandardJavaFileManager files, Map<String, ByteArrayOutputStream> compiled) {
-            super(files);
-            this.compiled = compiled;
-        }
-
-        @Override
-        public JavaFileObject getJavaFileForOutput(JavaFileManager.Location location, String className,
-                                                   JavaFileObject.Kind kind, FileObject sibling) {
-            return new SimpleJavaFileObject(URI.create("memory:///" + className + kind.extension), kind) {
-                @Override
-                public OutputStream openOutputStream() {
-                    return compiled.computeIfAbsent(className, name -> new ByteArrayOutputStream());
-                }
-            };
         }
     }
 

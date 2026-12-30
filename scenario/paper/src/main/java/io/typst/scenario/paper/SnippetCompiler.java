@@ -61,6 +61,11 @@ final class SnippetCompiler implements AutoCloseable {
             }
 
             @Override
+            public List<File> replaceable() {
+                return classes.pluginFiles();
+            }
+
+            @Override
             public Class<?> findElsewhere(String name) throws ClassNotFoundException {
                 return classes.findInPlugins(name);
             }

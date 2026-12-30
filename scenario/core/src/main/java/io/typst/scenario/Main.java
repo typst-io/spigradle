@@ -16,9 +16,10 @@
 
 package io.typst.scenario;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.lang.management.ManagementFactory;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -42,6 +43,9 @@ public final class Main {
 
     // for the lock and the names of the screenshots
     private static volatile String scenarioName = "scenario";
+    private static volatile boolean hasLeftThread;
+    // was compiled to look at it, and is likely to run next
+    private static ScenarioCode compiled;
 
     enum Verdict {
         PASSED(0),
@@ -79,7 +83,21 @@ public final class Main {
         return scenarioName;
     }
 
+    /**
+     * For a process that only runs one scenario. The command is {@link Launcher}.
+     */
     public static void main(String[] args) {
+        int exitCode = run(args);
+        System.out.flush();
+        System.err.flush();
+        // a thread of the scenario may still run
+        Runtime.getRuntime().halt(exitCode);
+    }
+
+    /**
+     * @return the exit code
+     */
+    public static int run(String[] args) {
         PrintStream out = System.out;
         Verdict verdict;
         try {
@@ -90,10 +108,7 @@ public final class Main {
             e.printStackTrace(out);
             verdict = Verdict.ERROR;
         }
-        out.flush();
-        System.err.flush();
-        // a thread of the scenario may still run
-        Runtime.getRuntime().halt(verdict.exitCode);
+        return verdict.exitCode;
     }
 
     private static Verdict usage(PrintStream out) {
@@ -101,27 +116,86 @@ public final class Main {
         return Verdict.ERROR;
     }
 
-    static Verdict run(String target, PrintStream out) throws IOException, InterruptedException {
-        if (target.equals("-")) {
-            String code = new String(System.in.readAllBytes(), StandardCharsets.UTF_8);
-            // the PowerShell of Windows adds it
-            return new Main(new ScenarioCode("Scenario.java", code.replaceFirst("^\uFEFF", "")), null, out).run();
-        }
+    private static Verdict run(String target, PrintStream out) throws IOException, InterruptedException {
         Path path = Path.of(target);
-        if (Files.isDirectory(path)) {
+        if (!target.equals("-") && Files.isDirectory(path)) {
             return runAll(path, out);
         }
-        if (!Files.isRegularFile(path)) {
+        if (!target.equals("-") && !Files.isRegularFile(path)) {
             out.println("ERROR  There is no file or folder " + path.toAbsolutePath());
             return List.of("start", "stop", "restart").contains(target) ? usage(out) : Verdict.ERROR;
         }
-        String name = path.getFileName().toString();
-        scenarioName = name.replaceFirst("\\.java$", "");
-        return new Main(new ScenarioCode(name, Files.readString(path)), name, out).run();
+        return runOnce(read(target), target, out);
     }
 
     /**
-     * Runs each file in its own JVM, so that nothing of a scenario is left for the next one.
+     * @param target the file, or {@code -} for the standard input
+     */
+    private static ScenarioCode read(String target) throws IOException {
+        ScenarioCode code;
+        if (target.equals("-")) {
+            byte[] input = System.in.readAllBytes();
+            // to be read again
+            System.setIn(new ByteArrayInputStream(input));
+            // the PowerShell of Windows adds it
+            code = new ScenarioCode("Scenario.java", new String(input, StandardCharsets.UTF_8).replaceFirst("^\uFEFF", ""));
+        } else {
+            Path path = Path.of(target);
+            code = new ScenarioCode(path.getFileName().toString(), Files.readString(path));
+        }
+        ScenarioCode last = compiled;
+        // only once, since its classes have the static fields of the last run
+        compiled = null;
+        return last != null && last.isSame(code) ? last : code;
+    }
+
+    private static Verdict runOnce(ScenarioCode code, String target, PrintStream out) throws InterruptedException {
+        String fileName = target.equals("-") ? null : Path.of(target).getFileName().toString();
+        scenarioName = fileName == null ? "scenario" : fileName.replaceFirst("\\.java$", "");
+        try {
+            return new Main(code, fileName, out).run();
+        } finally {
+            Games.leave();
+            Scenario.reset();
+        }
+    }
+
+    /**
+     * Whether the command can run in a process that runs others too. Nothing happens yet.
+     */
+    static boolean canShareProcess(String[] args) throws IOException {
+        for (String arg : args) {
+            // each scenario of a folder is looked at by itself
+            if (arg.equals("-") || arg.endsWith(".java") && Files.isRegularFile(Path.of(arg))) {
+                ScenarioCode code = read(arg);
+                boolean canShare = canShareProcess(code);
+                compiled = code;
+                return canShare;
+            }
+        }
+        return true;
+    }
+
+    private static boolean canShareProcess(ScenarioCode code) {
+        try {
+            code.compile();
+            return code.leavesNothing();
+        } catch (ScenarioCode.CompileException e) {
+            // it doesn't run at all
+            return true;
+        }
+    }
+
+    /**
+     * Whether a scenario that took too long still runs in this process.
+     */
+    static boolean hasLeftThread() {
+        return hasLeftThread;
+    }
+
+    /**
+     * Runs the files one after the other. Nothing of a scenario may be left for the next one, so each gets its own JVM if it
+     * could leave something.
      */
     private static Verdict runAll(Path folder, PrintStream out) throws IOException, InterruptedException {
         List<Path> files;
@@ -132,17 +206,10 @@ public final class Main {
             out.println("ERROR  There are no scenarios in " + folder.toAbsolutePath());
             return Verdict.ERROR;
         }
-        List<String> command = new ArrayList<>();
-        command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
-        command.addAll(ManagementFactory.getRuntimeMXBean().getInputArguments());
-        command.addAll(List.of("-cp", System.getProperty("java.class.path"), Main.class.getName()));
         Map<Verdict, List<String>> results = new TreeMap<>();
         for (Path file : files) {
-            out.flush();
-            List<String> child = new ArrayList<>(command);
-            child.add(file.toString());
-            int exitCode = new ProcessBuilder(child).inheritIO().start().waitFor();
-            Verdict verdict = Stream.of(Verdict.values()).filter(it -> it.exitCode == exitCode).findFirst().orElse(Verdict.ERROR);
+            ScenarioCode code = read(file.toString());
+            Verdict verdict = !hasLeftThread && canShareProcess(code) ? runOnce(code, file.toString(), out) : runAlone(file, out);
             results.computeIfAbsent(verdict, key -> new ArrayList<>()).add(folder.relativize(file).toString().replace('\\', '/'));
         }
         out.println();
@@ -150,6 +217,23 @@ public final class Main {
                 + (entry.getKey() == Verdict.PASSED ? "" : " (" + String.join(", ", entry.getValue()) + ")"))
                 .collect(Collectors.joining(", ")));
         return summarize(results.keySet());
+    }
+
+    private static Verdict runAlone(Path file, PrintStream out) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>();
+        command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+        command.addAll(List.of("-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"));
+        System.getProperties().stringPropertyNames().stream().filter(Launcher::isOfUser)
+                .forEach(name -> command.add("-D" + name + "=" + System.getProperty(name)));
+        command.addAll(List.of("-cp", System.getProperty("java.class.path"), Main.class.getName(), file.toString()));
+        // what this process prints may go elsewhere than to its own output
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        process.getOutputStream().close();
+        try (BufferedReader output = process.inputReader(StandardCharsets.UTF_8)) {
+            output.lines().forEach(out::println);
+        }
+        int exitCode = process.waitFor();
+        return Stream.of(Verdict.values()).filter(it -> it.exitCode == exitCode).findFirst().orElse(Verdict.ERROR);
     }
 
     /**
@@ -178,6 +262,14 @@ public final class Main {
         // if someone ends this process, the code in the game would still run
         Thread cancel = new Thread(games::cancelCode);
         Runtime.getRuntime().addShutdownHook(cancel);
+        try {
+            return play(main, games);
+        } finally {
+            Runtime.getRuntime().removeShutdownHook(cancel);
+        }
+    }
+
+    private Verdict play(Method main, Games games) throws InterruptedException {
         Throwable[] thrown = new Throwable[1];
         Thread scenario = new Thread(() -> {
             try {
@@ -190,6 +282,7 @@ public final class Main {
         scenario.start();
         scenario.join(LIMIT_SECONDS * 1000L);
         if (scenario.isAlive()) {
+            hasLeftThread = true;
             int line = code.lineOf(scenario.getStackTrace());
             games.cancelCode();
             return end(Verdict.UNSURE, line, "didn't finish within " + LIMIT_SECONDS + " s", games);

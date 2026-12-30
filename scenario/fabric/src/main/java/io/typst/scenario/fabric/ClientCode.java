@@ -45,7 +45,8 @@ import java.util.stream.Stream;
 final class ClientCode {
     private static final int MAX_CAUSES = 4;
     private static final int MAX_FRAMES = 3;
-    private static final CodeCompiler COMPILER = createCompiler(Minecraft.class.getClassLoader(), ClientCode::classpath);
+    private static final List<File> CLASSPATH = findClasspath();
+    private static final CodeCompiler COMPILER = createCompiler(Minecraft.class.getClassLoader(), () -> CLASSPATH);
 
     private ClientCode() {
     }
@@ -85,6 +86,12 @@ final class ClientCode {
             }
 
             @Override
+            public List<File> replaceable() {
+                // the game has loaded them all
+                return List.of();
+            }
+
+            @Override
             public Class<?> findElsewhere(String name) throws ClassNotFoundException {
                 throw new ClassNotFoundException(name);
             }
@@ -93,7 +100,7 @@ final class ClientCode {
                 (source, parser) -> source);
     }
 
-    private static List<File> classpath() {
+    private static List<File> findClasspath() {
         Set<File> files = new LinkedHashSet<>();
         for (String path : System.getProperty("java.class.path").split(File.pathSeparator)) {
             files.add(new File(path));

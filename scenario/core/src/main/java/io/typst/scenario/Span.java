@@ -92,9 +92,13 @@ public record Span(double count, Unit unit) {
         if (unit == Unit.SECONDS) {
             return new Clock(System.nanoTime() + (long) (count * TimeUnit.SECONDS.toNanos(1)));
         }
+        if (count < 1) {
+            return new TickClock(CompletableFuture.completedFuture(null));
+        }
+        // not in the thread: it may only start after the scenario
+        Games games = Games.current();
         // only the game knows when its ticks are over
-        return new TickClock(count < 1 ? CompletableFuture.completedFuture(null)
-                : CompletableFuture.runAsync(() -> Games.current().waitTicks((int) count), task -> Thread.ofVirtual().start(task)));
+        return new TickClock(CompletableFuture.runAsync(() -> games.waitTicks((int) count), task -> Thread.ofVirtual().start(task)));
     }
 
     static void sleepMillis(long millis) {

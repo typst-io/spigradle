@@ -36,9 +36,9 @@ import java.util.concurrent.TimeoutException;
  * Waits until the server has handled what the player did, and the client has got what came of it.
  *
  * <p>The server handles the packets of a player in their order, and so does the client with its answers. So whatever the
- * server sent before it answers a marker is already here when the answer comes. The plugin answers at the end of the
- * tick, when it has handled the commands and the chat. Without the plugin, the statistics of the player are the marker,
- * twice: they don't wait for a chat message that a plugin holds up.
+ * server sent before it answers a marker is already here when the answer comes. The plugin answers when it has handled the
+ * commands and the chat: at once, or at the end of the tick if the tick still has something to do. Without the plugin, the
+ * statistics of the player are the marker, twice: they don't wait for a chat message that a plugin holds up.
  */
 public final class Sync {
     private static final Identifier CHANNEL = Identifier.fromNamespaceAndPath("scenario", "sync");
@@ -54,6 +54,8 @@ public final class Sync {
     }
 
     static Object handle(Params params) throws Exception {
+        // it comes after each action, so a loop of them is slowed down here
+        PacketLimit.await();
         // twice: the first answer can overtake a command
         for (int left = params.getBoolean("plugin", true) ? 1 : 2; left > 0; left--) {
             await(params.getBoolean("plugin", true));

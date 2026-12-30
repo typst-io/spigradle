@@ -78,15 +78,14 @@ final class Mouse {
 
     static Object hover(Params params) throws Exception {
         // -1 for a text
-        int slot = GameThread.call(() -> {
-            if (params.has("slot")) {
-                int number = params.getInt("slot");
-                moveTo(findSlot(number));
-                return number;
-            }
-            moveTo(findText(params.getString("text"), params.getLong("since", 0)));
-            return -1;
+        int slot = params.has("slot") ? params.getInt("slot") : -1;
+        boolean isDone = GameThread.call(() -> {
+            moveTo(slot == -1 ? findText(params.getString("text"), params.getLong("since", 0)) : findSlot(slot));
+            return !(Compat.screen() instanceof AbstractContainerScreen<?> screen) || Compat.updateHoveredSlot(screen, at.x(), at.y());
         });
+        if (isDone) {
+            return Map.of();
+        }
         GameThread.awaitFrame();
         // the menu only knows the slot below the mouse after it was drawn, which takes longer while the world loads
         for (int i = 0; slot >= 0 && i < MAX_FRAMES && !GameThread.call(() -> isOver(slot)); i++) {

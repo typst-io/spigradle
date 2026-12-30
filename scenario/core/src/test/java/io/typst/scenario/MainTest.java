@@ -393,6 +393,26 @@ class MainTest {
     }
 
     @Test
+    void aPlayerWhomTheLastScenarioHasLeftDeadIsAlive() throws Exception {
+        alice.isDead = true;
+        Result result = run("-", """
+                var alice = client("alice");
+                alice.chat("hi");
+                // what came of the respawn doesn't belong to this scenario
+                check(alice.messages(), List.of("You said hi"));
+                // nor does the loading screen
+                check(alice.screen().type(), "ContainerScreen");
+                """);
+        assertEquals(0, result.exitCode, result.output);
+        // only then: a scenario doesn't wait for nothing
+        assertEquals("sync", alice.calls.get(alice.calls.indexOf("reset") + 1));
+        int before = alice.calls.size();
+        assertEquals(0, run("-", "client(\"alice\").chat(\"hi\"); check(true);").exitCode);
+        List<String> calls = alice.calls.subList(before, alice.calls.size());
+        assertEquals("status", calls.get(calls.indexOf("reset") + 1));
+    }
+
+    @Test
     void theScreenWorksBeforeThePlayerHasJoined() throws Exception {
         alice.isAsking = true;
         Result result = run("-", """

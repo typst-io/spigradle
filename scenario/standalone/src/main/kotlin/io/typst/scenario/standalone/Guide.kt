@@ -32,6 +32,7 @@ internal object Guide {
             - The first run downloads them, which takes some minutes: run it in the background if your shell has a time limit.
             - There is only one player, and the name is always `Player`.
             - The plugin is the jar in `build/libs` or `target`. Build it before you run a scenario: the server is restarted by itself if the jar has changed.
+            - Options go before the file: `--plugin <jar>` for another jar, repeated for several, `--minecraft <version>`, and `--window` to show the client. Use the same ones each time, since the games are restarted if they change.
             - The first time on a computer, the user has to agree to the EULA of Minecraft (${Eula.URL}): the tool tells you. Ask them then, and wait. Never agree for them, and run `echo y | java -jar scenario.jar` only after they have said yes.
         """.trimIndent(),
     )

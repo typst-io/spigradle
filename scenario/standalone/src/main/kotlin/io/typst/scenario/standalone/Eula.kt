@@ -45,12 +45,12 @@ internal class Eula(
     /**
      * Asks unless the user has already agreed.
      *
-     * @param target what the command runs, or null; [input] is its code if it's `-`
+     * @param arguments what the command was run with; [input] is the code if the target is `-`
      * @throws SetupException if they don't agree, or nobody answers
      */
-    fun require(target: String?) {
+    fun require(arguments: Arguments) {
         if (isAccepted) return
-        val answer = if (target == "-") null else {
+        val answer = if (arguments.target == "-") null else {
             System.err.print("The server needs you to agree to the EULA of Minecraft: $URL\nDo you agree? [y/N] ")
             System.err.flush()
             readAnswer().also { if (!isTerminal) System.err.println() }
@@ -65,8 +65,9 @@ internal class Eula(
             null -> throw SetupException(
                 "Nobody has agreed to the EULA of Minecraft yet: $URL\n" +
                         "    If you are an AI, ask the user now whether they agree, and wait for the answer. Never answer for them.\n" +
-                        "    Only after they have said yes, run: echo y | java -jar scenario.jar" +
-                        if (target == null || target == "-") "" else " $target"
+                        "    Only after they have said yes, run: echo y | " +
+                        // the answer would be taken for the code otherwise
+                        (if (arguments.target == "-") Arguments() else arguments).toCommand()
             )
 
             else -> throw SetupException("The server can't start unless you agree to the EULA of Minecraft: $URL")

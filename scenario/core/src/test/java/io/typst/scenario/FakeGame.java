@@ -55,6 +55,11 @@ final class FakeGame implements AutoCloseable {
     private volatile boolean hasAnswered;
     volatile boolean syncedWithPlugin;
     volatile boolean isScreenOpen = true;
+    // the last scenario has left the player dead
+    volatile boolean isDead;
+    private volatile boolean isRespawning;
+    // how often the status still tells of the loading screen, which the respawn opens
+    private volatile int looksWhileLoading;
     private final BridgeServer server;
 
     FakeGame(Path directory, String username) throws IOException {
@@ -74,9 +79,12 @@ final class FakeGame implements AutoCloseable {
             status.addProperty("chatCursor", chat.cursor());
             JsonObject screen = new JsonObject();
             boolean isQuestion = isAsking || isAskingInWorld;
-            screen.addProperty("type", isQuestion ? "PackConfirmScreen" : isJoining ? "ConnectScreen" : "ContainerScreen");
+            boolean isLoading = looksWhileLoading > 0;
+            looksWhileLoading -= isLoading ? 1 : 0;
+            screen.addProperty("type", isQuestion ? "PackConfirmScreen" : isJoining ? "ConnectScreen" : isLoading ? "LevelLoadingScreen"
+                    : "ContainerScreen");
             screen.addProperty("title", isQuestion ? "Resource pack" : isJoining ? "Connecting" : "Shop");
-            if (isScreenOpen || isQuestion) {
+            if (isScreenOpen || isQuestion || isLoading) {
                 status.add("screen", screen);
             }
             if (isQuestion) {
@@ -89,7 +97,8 @@ final class FakeGame implements AutoCloseable {
         });
         handlers.put("reset", params -> {
             isScreenOpen = false;
-            return Map.of();
+            isRespawning = isDead;
+            return Map.of("respawned", isDead);
         });
         for (String method : List.of("keys", "look", "mouse.hover", "screen.input")) {
             handlers.put(method, params -> {
@@ -105,7 +114,8 @@ final class FakeGame implements AutoCloseable {
                 return Map.of();
             });
         }
-        handlers.put("screen.read", params -> hasAnswered ? Map.of("open", false, "widgets", List.of()) : JsonParser.parseString(isAsking ? """
+        handlers.put("screen.read", params -> looksWhileLoading > 0 ? Map.of("open", true, "type", "LevelLoadingScreen", "widgets", List.of())
+                : hasAnswered ? Map.of("open", false, "widgets", List.of()) : JsonParser.parseString(isAsking ? """
                 {"open": true, "type": "PackConfirmScreen", "title": "Resource pack",
                 "widgets": [{"type": "button", "text": "Proceed", "active": true}]}""" : """
                 {"open": true, "type": "ContainerScreen", "title": "Shop", "carried": {"id": "minecraft:dirt", "count": 1},
@@ -141,11 +151,21 @@ final class FakeGame implements AutoCloseable {
                 throw new RpcException("The player isn't in a world");
             }
             syncedWithPlugin = params.getBoolean("plugin", false);
+            if (isRespawning) {
+                // the answer of the server has come
+                isRespawning = false;
+                isDead = false;
+                looksWhileLoading = 3;
+                say("Welcome back");
+            }
             return Map.of();
         });
         handlers.put("chat.send", params -> {
             if (!isInWorld()) {
                 throw new RpcException("The player isn't in a world");
+            }
+            if (isDead) {
+                throw new RpcException("The player is dead, so the server ignores it. Respawn first");
             }
             String message = params.getString("message");
             if (message.equals("/leave")) {

@@ -192,11 +192,8 @@ abstract class ScenarioSetupTask @Inject constructor(private val execOperations:
             execOperations.exec {
                 workingDir = projectDir.get().asFile
                 commandLine(
-                    java.path, "-XX:VMOptionsFile=$SDK_PATH/options", "-XX:AOTCacheOutput=$SDK_PATH/sdk.aot",
-                    // it must not play in the games that may be running
-                    "-Dscenario.server=none", "-Dscenario.clients=none", "-jar", "$SDK_PATH/sdk.jar", "-"
+                    java.path, "-cp", "$SDK_PATH/sdk.jar", "io.typst.scenario.LauncherCache", SDK_PATH
                 )
-                standardInput = CACHED_SCENARIO.byteInputStream()
                 standardOutput = output
                 errorOutput = output
                 isIgnoreExitValue = true
@@ -265,16 +262,6 @@ abstract class ScenarioSetupTask @Inject constructor(private val execOperations:
             // and nothing is printed about it
             "-Xlog:disable",
         )
-
-        /**
-         * It ends at its first line, since there is no game. The cache is about compiling it.
-         */
-        private val CACHED_SCENARIO = """
-            var player = client("Player");
-            player.chat("/shop");
-            eventually(() -> player.messages().contains("Shop"), true);
-            check(server().java("return 1;"), 1);
-        """.trimIndent()
 
         /**
          * `scenario` for the root project, and `scenario-<path>` for the others. Only the characters that every AI tool

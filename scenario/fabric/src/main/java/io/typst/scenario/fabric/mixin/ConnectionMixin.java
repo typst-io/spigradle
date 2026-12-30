@@ -18,6 +18,7 @@ package io.typst.scenario.fabric.mixin;
 
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
+import io.typst.scenario.fabric.PacketLimit;
 import io.typst.scenario.fabric.Packets;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
@@ -35,6 +36,7 @@ abstract class ConnectionMixin {
 
     @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V", at = @At("HEAD"))
     private void scenario$sent(Packet<?> packet, ChannelFutureListener listener, boolean flush, CallbackInfo info) {
+        PacketLimit.onSent();
         Packets.observe(packet);
     }
 }

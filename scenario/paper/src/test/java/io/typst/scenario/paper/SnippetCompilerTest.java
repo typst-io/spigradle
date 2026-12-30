@@ -56,6 +56,12 @@ class SnippetCompilerTest {
     }
 
     @Test
+    void theCodeThatWarmsItUpCompiles() throws Exception {
+        // nobody would notice otherwise
+        compiler.compile(ScenarioPlugin.TYPICAL_CODE + "// 1", null);
+    }
+
+    @Test
     void longTexts() throws Exception {
         String text = "a \\\" ; \"\" ".repeat(5000);
         assertEquals(1, run("String text = \"\"\"\n" + text + "\"\"\"; return text.isEmpty() ? 0 : 1"));

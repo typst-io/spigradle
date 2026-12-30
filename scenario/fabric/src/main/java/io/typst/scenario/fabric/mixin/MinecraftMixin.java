@@ -17,7 +17,9 @@
 package io.typst.scenario.fabric.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.mojang.blaze3d.platform.FramerateLimitTracker;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.typst.scenario.fabric.GameThread;
 import io.typst.scenario.fabric.Keys;
 import io.typst.scenario.fabric.ScenarioMod;
@@ -39,9 +41,6 @@ abstract class MinecraftMixin extends ReentrantBlockableEventLoop<Runnable> {
     @Shadow
     @Final
     private PacketProcessor packetProcessor;
-    @Shadow
-    @Final
-    private FramerateLimitTracker framerateLimitTracker;
 
     private MinecraftMixin(String name, boolean propagatesCrashes) {
         super(name, propagatesCrashes);
@@ -67,6 +66,21 @@ abstract class MinecraftMixin extends ReentrantBlockableEventLoop<Runnable> {
         GameThread.onTickEnd();
     }
 
+    @WrapOperation(
+            method = "runTick",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;renderFrame(Z)V")
+    )
+    private void scenario$drawInLoop(Minecraft client, boolean advanceGameTime, Operation<Void> original) {
+        GameThread.drawInLoop(() -> original.call(client, advanceGameTime));
+    }
+
+    @Inject(method = "renderFrame", at = @At("HEAD"), cancellable = true)
+    private void scenario$frameStart(CallbackInfo info) {
+        if (GameThread.skipFrame(ScenarioMod.isPlaying(), this::scenario$handleAll)) {
+            info.cancel();
+        }
+    }
+
     @Inject(method = "runTick", at = @At("RETURN"))
     private void scenario$frameEnd(boolean advanceGameTime, CallbackInfo info) {
         GameThread.onFrameEnd();
@@ -78,9 +92,16 @@ abstract class MinecraftMixin extends ReentrantBlockableEventLoop<Runnable> {
         runAllTasks();
     }
 
-    @Inject(method = "renderFrame", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/FramerateLimiter;limitDisplayFPS(I)V"))
-    private void scenario$pause(CallbackInfo info) {
-        GameThread.pause(framerateLimitTracker.getFramerateLimit(), this::scenario$handleAll);
+    /**
+     * Instead of the pause of the game, which nothing can end.
+     */
+    @WrapWithCondition(
+            method = "renderFrame",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/FramerateLimiter;limitDisplayFPS(I)V")
+    )
+    private boolean scenario$pause(int framesPerSecond) {
+        GameThread.pause(framesPerSecond, this::scenario$handleAll);
+        return false;
     }
 
     /**

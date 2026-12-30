@@ -20,6 +20,15 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-tasks.test {
-    useJUnitPlatform()
+tasks {
+    // see Javac
+    val exportCompiler = "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"
+    compileJava {
+        options.compilerArgs.add(exportCompiler)
+    }
+
+    test {
+        useJUnitPlatform()
+        jvmArgs(exportCompiler)
+    }
 }

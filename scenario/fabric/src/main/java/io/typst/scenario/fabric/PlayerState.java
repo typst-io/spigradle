@@ -95,6 +95,8 @@ final class PlayerState {
 
     private static Object target() {
         Minecraft client = Minecraft.getInstance();
+        // the one of the last frame may be from before the player has turned
+        Compat.pick();
         HitResult hit = client.hitResult;
         if (hit instanceof EntityHitResult entityHit) {
             Entity entity = entityHit.getEntity();

@@ -32,8 +32,8 @@ public final class Scenario {
     public static final int OUTSIDE = -999;
 
     private static final Span DEFAULT_TIMEOUT = seconds(5);
-    // a tick of the server
-    private static final long POLL_MILLIS = 50;
+    // another thread of a plugin can end between two ticks
+    private static final long POLL_MILLIS = 10;
 
     private static volatile boolean isChecked;
     // the first one
@@ -187,5 +187,13 @@ public final class Scenario {
      */
     static boolean isChecked() {
         return isChecked;
+    }
+
+    /**
+     * Forgets the checks, for the next scenario in this process.
+     */
+    static void reset() {
+        isChecked = false;
+        FAILURE.set(null);
     }
 }

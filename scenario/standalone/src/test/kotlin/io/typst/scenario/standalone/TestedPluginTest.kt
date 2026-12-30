@@ -51,7 +51,7 @@ class TestedPluginTest {
         return "$name.class" to writer.toByteArray()
     }
 
-    private fun find(config: Config = Config()) = TestedPlugin.find(dir, config)
+    private fun find(vararg plugins: String) = TestedPlugin.find(dir, Arguments("Shop.java", plugins.toList()))
 
     @Test
     fun `plugin is found where Gradle or Maven builds it`() {
@@ -75,7 +75,8 @@ class TestedPluginTest {
 
         val message = assertFailsWith<SetupException> { find() }.message.orEmpty()
         assertContains(message, "build/libs/shop-1.0.jar, build/libs/shop-1.1.jar")
-        assertEquals(listOf(TestedPlugin("Shop", new)), find(Config(listOf("build/libs/shop-1.1.jar"))))
+        assertContains(message, "java -jar scenario.jar --plugin build/libs/shop-1.0.jar Shop.java")
+        assertEquals(listOf(TestedPlugin("Shop", new)), find("build/libs/shop-1.1.jar"))
     }
 
     @Test
@@ -103,7 +104,7 @@ class TestedPluginTest {
     @Test
     fun `named jar has to be a plugin`() {
         jar("lib.jar", pluginClass("a/Library", "java/lang/Object"))
-        fun failure(path: String) = assertFailsWith<SetupException> { find(Config(listOf(path))) }.message.orEmpty()
+        fun failure(path: String) = assertFailsWith<SetupException> { find(path) }.message.orEmpty()
         assertContains(failure("lib.jar"), "lib.jar isn't a plugin")
         assertContains(failure("missing.jar"), "isn't built yet")
     }

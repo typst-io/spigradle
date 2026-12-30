@@ -18,17 +18,14 @@ package io.typst.scenario;
 
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
-import javax.tools.FileObject;
-import javax.tools.ForwardingJavaFileManager;
 import javax.tools.JavaCompiler;
-import javax.tools.JavaFileManager;
 import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
 import javax.tools.StandardJavaFileManager;
+import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
-import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -40,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * The code of a scenario, which is compiled in memory. The lines keep their numbers.
@@ -54,10 +52,17 @@ final class ScenarioCode {
     private static final Pattern TEXTS_AND_COMMENTS = Pattern.compile("//[^\\n]*+|/\\*(?s:.*?)\\*/|\"\"\"(?:[^\\\\\"]|\\\\(?s:.)|\"(?!\"\"))*+\"\"\""
             + "|\"(?:\\\\.|[^\"\\\\\\n])*+\"|'(?:\\\\.|[^'\\\\\\n])*+'");
 
+    // opening the jars takes longer than to compile a scenario
+    private static Javac javac;
+
+    private final String fileName;
+    private final String text;
     private final List<String> lines;
     private final String source;
     private final String className;
     private final Map<String, byte[]> classes = new LinkedHashMap<>();
+    // null before it's compiled
+    private Method main;
 
     /**
      * The code doesn't compile.
@@ -77,6 +82,8 @@ final class ScenarioCode {
      * @param fileName the class of a file without a class is named after it
      */
     ScenarioCode(String fileName, String code) {
+        this.fileName = fileName;
+        text = code;
         lines = code.lines().toList();
         source = complete(code);
         String name = fileName.replaceFirst("\\.java$", "").replaceAll("\\W", "_");
@@ -98,29 +105,53 @@ final class ScenarioCode {
         return IMPORTS + code.substring(0, start) + "void main() throws Exception {" + code.substring(start) + "\n}";
     }
 
+    boolean isSame(ScenarioCode other) {
+        return fileName.equals(other.fileName) && text.equals(other.text);
+    }
+
     /**
-     * Compiles it, and finds its {@code main}.
+     * Whether nothing of it can be left in the process after it has run. It has to be compiled.
+     */
+    boolean leavesNothing() {
+        return !Leftovers.arePossible(classes);
+    }
+
+    private static synchronized Javac openCompiler() throws CompileException {
+        if (javac == null) {
+            JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+            if (compiler == null) {
+                throw new CompileException(0, "This Java has no compiler: " + System.getProperty("java.home") + ". Use a JDK");
+            }
+            StandardJavaFileManager files = compiler.getStandardFileManager(null, Locale.ENGLISH, StandardCharsets.UTF_8);
+            try {
+                files.setLocation(StandardLocation.CLASS_PATH,
+                        Stream.of(System.getProperty("java.class.path").split(File.pathSeparator)).map(File::new).toList());
+            } catch (IOException e) {
+                throw new CompileException(0, "The classes of the SDK can't be read: " + e);
+            }
+            javac = new Javac(compiler, files);
+        }
+        return javac;
+    }
+
+    /**
+     * Compiles it unless it already is, and finds its {@code main}.
      */
     Method compile() throws CompileException {
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        if (compiler == null) {
-            throw new CompileException(0, "This Java has no compiler: " + System.getProperty("java.home") + ". Use a JDK");
+        if (main != null) {
+            return main;
         }
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-        Map<String, ByteArrayOutputStream> outputs = new LinkedHashMap<>();
-        try (StandardJavaFileManager files = compiler.getStandardFileManager(null, Locale.ENGLISH, StandardCharsets.UTF_8)) {
-            boolean isCompiled = compiler.getTask(null, new MemoryOutput(files, outputs), diagnostics,
-                    List.of("-g", "-proc:none", "-nowarn", "-classpath", System.getProperty("java.class.path")),
-                    null, List.of(new Source(className, source))).call();
-            if (!isCompiled) {
-                throw describe(diagnostics.getDiagnostics().stream()
-                        .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR).toList());
-            }
-        } catch (IOException e) {
-            throw new CompileException(0, "The classes of the SDK can't be read: " + e);
+        CompileException[] error = new CompileException[1];
+        Map<String, byte[]> compiled = openCompiler().compile(null, diagnostics, new Source(className, source),
+                () -> error[0] = describe(diagnostics.getDiagnostics().stream()
+                        .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR).toList()));
+        if (compiled == null) {
+            throw error[0];
         }
-        outputs.forEach((name, bytes) -> classes.put(name, bytes.toByteArray()));
-        return findMain();
+        classes.putAll(compiled);
+        main = findMain();
+        return main;
     }
 
     private CompileException describe(List<? extends Diagnostic<?>> errors) {
@@ -218,26 +249,6 @@ final class ScenarioCode {
         public boolean isNameCompatible(String simpleName, Kind kind) {
             // a public class may have another name than the file
             return true;
-        }
-    }
-
-    private static final class MemoryOutput extends ForwardingJavaFileManager<StandardJavaFileManager> {
-        private final Map<String, ByteArrayOutputStream> outputs;
-
-        MemoryOutput(StandardJavaFileManager files, Map<String, ByteArrayOutputStream> outputs) {
-            super(files);
-            this.outputs = outputs;
-        }
-
-        @Override
-        public JavaFileObject getJavaFileForOutput(JavaFileManager.Location location, String className,
-                                                   JavaFileObject.Kind kind, FileObject sibling) {
-            return new SimpleJavaFileObject(URI.create("memory:///" + className.replace('.', '/') + kind.extension), kind) {
-                @Override
-                public OutputStream openOutputStream() {
-                    return outputs.computeIfAbsent(className, name -> new ByteArrayOutputStream());
-                }
-            };
         }
     }
 }

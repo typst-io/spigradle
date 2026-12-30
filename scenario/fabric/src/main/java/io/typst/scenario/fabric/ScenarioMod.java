@@ -94,6 +94,14 @@ public final class ScenarioMod {
         return player;
     }
 
+    /**
+     * Whether the player is in a world that has loaded, and no loading screen covers it.
+     */
+    public static boolean isPlaying() {
+        LocalPlayer player = Minecraft.getInstance().player;
+        return player != null && !Compat.isLoading() && Compat.hasLoaded(player);
+    }
+
     private record Status(boolean ready, String minecraftVersion, String username, boolean inWorld, String server,
                           String disconnected, ScreenInfo screen, List<String> question, long chatCursor) {
     }

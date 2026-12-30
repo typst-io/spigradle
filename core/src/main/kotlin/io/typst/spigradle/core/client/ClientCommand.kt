@@ -24,6 +24,12 @@ import java.nio.charset.Charset
  */
 object ClientCommand {
     /**
+     * Lets scenario-paper and scenario-fabric compile the code of a scenario in a tenth of the time, see `Javac` in
+     * scenario-bridge. They also work without it.
+     */
+    const val FAST_COMPILER_OPTION: String = "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"
+
+    /**
      * The arguments of `java`. [extraJvmArgs] come after the defaults, so they win.
      *
      * @param mod the jar of scenario-fabric, or null to start without it
@@ -50,6 +56,9 @@ object ClientCommand {
             if (hidden) {
                 // scenario-fabric reads it
                 add("-Dscenario.hidden=true")
+            }
+            if (mod != null) {
+                add(FAST_COMPILER_OPTION)
             }
             addAll(versionArgs)
             addAll(
